@@ -432,6 +432,10 @@
       "title": "Nab\u00edje\u010dka odm\u00edtla p\u0159ipojen\u00ed",
       "description": "Nab\u00edje\u010dka na adrese {host} je dostupn\u00e1, ale odm\u00edt\u00e1 \u0159\u00eddic\u00ed port. Tyto nab\u00edje\u010dky p\u0159ij\u00edmaj\u00ed pouze jedno lok\u00e1ln\u00ed p\u0159ipojen\u00ed najednou \u2014 zkontrolujte, zda aplikace Smart Life nebo jin\u00e1 Tuya integrace jej nedr\u017e\u00ed."
     },
+    "profile_mismatch": {
+      "title": "Data nab\u00edje\u010dky neodpov\u00eddaj\u00ed zvolen\u00e9mu profilu",
+      "description": "Nab\u00edje\u010dka odpov\u00edd\u00e1, ale \u017e\u00e1dn\u00fd z jej\u00edch datov\u00fdch bod\u016f neodpov\u00edd\u00e1 profilu `{profile}`, tak\u017ee v\u0161echny entity z\u016fst\u00e1vaj\u00ed nezn\u00e1m\u00e9. Spus\u0165te akci **profile_assistant** (N\u00e1stroje pro v\u00fdvoj\u00e1\u0159e > Akce), zjist\u011bte, kter\u00fd profil nab\u00edje\u010dce odpov\u00edd\u00e1, a vyberte jej v nastaven\u00ed integrace v polo\u017ece **Profil nab\u00edje\u010dky / mapov\u00e1n\u00ed DP**."
+    },
     "tidy_entities": {
       "title": "Skr\u00fdt pokro\u010dil\u00e9 entity",
       "fix_flow": {

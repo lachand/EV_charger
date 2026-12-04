@@ -432,6 +432,10 @@
       "title": "Charger refused the connection",
       "description": "The charger at {host} is reachable but refuses its control port. These chargers accept a single local connection at a time \u2014 check that the Smart Life app or another Tuya integration is not holding it."
     },
+    "profile_mismatch": {
+      "title": "The charger's data does not match the selected profile",
+      "description": "The charger answers, but none of its data points match the `{profile}` profile, so every entity stays unknown. Run the **profile_assistant** action (Developer tools > Actions) to see which profile fits this charger, then select it under **Charger profile / DP mapping** in the integration's options."
+    },
     "tidy_entities": {
       "title": "Hide advanced entities",
       "fix_flow": {

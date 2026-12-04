@@ -360,3 +360,69 @@ def test_prompt_is_refused_on_qccdz():
     with pytest.raises(ValueError):
         asyncio.run(client.async_set_plug_in_action("prompt"))
     assert client._device.set_calls == []
+
+
+# #115, a three-phase 11 kW unit on 2.1.27-EU charging at a 10 A setpoint: DP 49 is
+# one phase's current but DP 48 is the whole charger's power (6.2 kW).
+THREE_PHASE_CHARGING = {
+    "4": 10,
+    "10": 0,
+    "13": "controlpi_6v_pwm",
+    "18": True,
+    "23": "2.1.27-EU",
+    "24": 24,
+    "25": 1161,
+    "35": "charge",
+    "36": True,
+    "38": "plugged_in_charging",
+    "42": False,
+    "48": 62,
+    "49": 90,
+    "50": 2261,
+    "54": "1796296869",
+}
+
+
+def test_a_three_phase_unit_reports_the_charger_power_and_all_three_phases():
+    m = _decode(THREE_PHASE_CHARGING)
+
+    assert m.status == "charging"
+    # L1 stays what the voltage and current give; the total is DP 48's.
+    assert m.power_l1 == pytest.approx(226.1 * 9.0 / 1000, abs=1e-3)
+    assert m.total_power == pytest.approx(6.2)
+    assert sorted(m.phases) == ["L1", "L2", "L3"]
+    assert m.phases["L2"].current == pytest.approx(9.0)
+    assert m.phases["L3"].voltage == pytest.approx(226.1)
+
+
+def test_a_three_phase_unit_is_not_detected_while_it_is_not_charging():
+    m = _decode({**THREE_PHASE_CHARGING, "13": "controlpi_12v", "38": "not_plugged_in"})
+
+    assert sorted(m.phases) == ["L1"]
+    assert m.total_power == 0.0
+
+
+@pytest.mark.parametrize("power", [13, 14, 15])
+def test_a_single_phase_reading_never_counts_as_three_phase(power):
+    """#46's single-phase unit: 232.6 V x 5.9 A = 1.37 kW, DP 48 at 1.3-1.5 kW."""
+    m = _decode({**CHARGING, "48": power})
+
+    assert sorted(m.phases) == ["L1"]
+    assert m.total_power == m.power_l1
+
+
+def test_a_power_that_lags_the_current_is_not_read_as_three_phase():
+    """16 A -> 6 A on a single-phase unit: DP 48 still at 3.7 kW against 1.4 kW
+    (ratio 2.7) must not read as three phases."""
+    m = _decode({**CHARGING, "48": 37})
+
+    assert sorted(m.phases) == ["L1"]
+    assert m.total_power == m.power_l1
+
+
+def test_a_charging_read_without_dp_48_keeps_the_single_phase_total():
+    dps = {k: v for k, v in THREE_PHASE_CHARGING.items() if k != "48"}
+    m = _decode(dps)
+
+    assert sorted(m.phases) == ["L1"]
+    assert m.total_power == m.power_l1
