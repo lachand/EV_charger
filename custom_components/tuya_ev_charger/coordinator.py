@@ -45,6 +45,7 @@ from .option_values import option_bool, option_float, option_text
 from .polling import poll_interval_s
 from .repairs import (
     ISSUE_CONNECTION_REFUSED,
+    ISSUE_PROFILE_MISMATCH,
     async_clear,
     async_raise,
     async_sync_session_anomalies,
@@ -59,6 +60,10 @@ from .tuya_ev_charger import TuyaEVChargerClient
 _PLUGGED_STATUSES = frozenset({"plugged_in", "charging", "waiting", "paused", "charged"})
 
 LOGGER = logging.getLogger(__name__)
+
+# Consecutive answered polls with no mapped data point before the profile is
+# reported as the likely culprit (#115, #110): a few minutes at the default pace.
+PROFILE_MISMATCH_POLLS = 6
 
 
 def _looks_like_gwid(device_id: str) -> bool:
@@ -151,6 +156,10 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         # (the Smart Life app); see async_release_connection.
         self._release_until: float | None = None
         self.regulating = False
+        # Answered polls in a row that decoded to nothing: the charger talks but
+        # the selected profile maps none of what it says.
+        self._unmapped_polls = 0
+        self._profile_mismatch_raised = False
 
     async def _async_update_data(self) -> EVMetrics:
         if self._release_until is not None:
@@ -413,25 +422,68 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             self._last_fault_at = 0.0
             async_clear(self.hass, self.entry.entry_id, ISSUE_CONNECTION_REFUSED)
 
+    def _async_check_profile_match(self, metrics: EVMetrics) -> None:
+        """Say so when the charger answers but the profile decodes nothing.
+
+        A wrong profile fails silently: polling succeeds, every entity stays
+        unknown and nothing is logged (#115, #110). No state, no phase and no
+        voltage over several polls in a row is not a charger that is idle, it is
+        a layout the profile does not know.
+        """
+        unmapped = (
+            metrics.status is None and metrics.work_state_debug == "UNKNOWN" and not metrics.phases
+        )
+        if not unmapped:
+            self._unmapped_polls = 0
+            if self._profile_mismatch_raised:
+                self._profile_mismatch_raised = False
+                async_clear(self.hass, self.entry.entry_id, ISSUE_PROFILE_MISMATCH)
+            return
+        self._unmapped_polls += 1
+        if self._unmapped_polls < PROFILE_MISMATCH_POLLS or self._profile_mismatch_raised:
+            return
+        self._profile_mismatch_raised = True
+        profile = self.client.dp_profile
+        LOGGER.warning(
+            "The charger answers but none of its data points match the '%s' profile. "
+            "Run the profile_assistant action to see which profile fits, then select "
+            "it in the integration's options.",
+            profile,
+        )
+        async_raise(
+            self.hass,
+            self.entry.entry_id,
+            ISSUE_PROFILE_MISMATCH,
+            translation_placeholders={"profile": profile},
+        )
+
     async def _async_on_metrics(self, metrics: EVMetrics) -> None:
         """Bookkeeping that follows a successful poll.
 
         Both steps are best-effort: a failure here is an accounting problem, not
         a reason to report the charger as unreachable.
         """
+        self._async_check_profile_match(metrics)
+        # Read before metering: a counter that dropped clears the meter, and the
+        # restored meter is the only trace of a session cut by a restart (#106).
+        resumed_mid_session = not self._session_log_primed and self.session_meter.energy_kwh > 0
         await self._async_track_vehicle_energy(metrics)
         self._async_meter_session(metrics)
-        await self._async_log_completed_session(metrics)
+        await self._async_log_completed_session(metrics, resumed_mid_session=resumed_mid_session)
         if self.vehicle_curves is not None:
             # Rate-limited inside; a charge samples every few seconds but the store
             # is written at most every few minutes.
             await self.vehicle_curves.async_flush(self.hass.loop.time())
 
-    async def _async_log_completed_session(self, metrics: EVMetrics) -> None:
+    async def _async_log_completed_session(
+        self, metrics: EVMetrics, *, resumed_mid_session: bool = False
+    ) -> None:
         """Append DP 105 to the session log when it describes a new session.
 
         DP 105 is re-read on every poll and only changes when a session ends, so
         the history decides for itself whether this is one it has already seen.
+        ``resumed_mid_session`` says the restored session meter held energy: a
+        session was running, unlogged, when Home Assistant stopped.
         """
         history = self.session_history
         if history is None:
@@ -443,16 +495,21 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
                 if duration_s is not None and energy_kwh is not None:
                     # First result of this run: the charger's stored session may
                     # predate it by weeks, and logging it would invent a session
-                    # that just happened.
-                    if history.is_new_session(duration_s, energy_kwh):
-                        await history.async_note_seen(duration_s, energy_kwh)
+                    # that just happened. Unless the meter was mid-session when
+                    # the run began: that session ended while Home Assistant was
+                    # down or reloading, and noting it would lose it (#106).
                     self._session_log_primed = True
-                elif self._results_only_at_unplug() and metrics.status in _PLUGGED_STATUSES:
-                    # A qccdz result only exists once the car is unplugged, so a
-                    # run that starts mid-charge would otherwise never prime and
-                    # the session it is watching would be noted, not logged.
-                    self._session_log_primed = True
-                return
+                    if not resumed_mid_session:
+                        if history.is_new_session(duration_s, energy_kwh):
+                            await history.async_note_seen(duration_s, energy_kwh)
+                        return
+                else:
+                    if self._results_only_at_unplug() and metrics.status in _PLUGGED_STATUSES:
+                        # A qccdz result only exists once the car is unplugged, so
+                        # a run that starts mid-charge would otherwise never prime
+                        # and the session it is watching would be noted, not logged.
+                        self._session_log_primed = True
+                    return
             if (
                 duration_s is None
                 or energy_kwh is None

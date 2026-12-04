@@ -269,6 +269,14 @@ def decode_qccdz_metrics(
             raw_power=round((raw_power or 0.0) / 10.0, 2),
         )
     l1 = phases.get("L1")
+    total_power = l1.power if l1 else 0.0
+    if l1 is not None and charging and _qccdz_reports_three_phases(l1, raw_power):
+        # DP 48/49/50 describe one phase's voltage and current but the whole
+        # charger's power (#115: 6.2 kW against 226 V x 9.0 A). A three-phase unit
+        # on this layout never reports L2/L3, so they are taken to carry the same
+        # current as L1, and the total is the charger's own figure.
+        total_power = round((raw_power or 0.0) / 10.0, 3)
+        phases["L2"] = phases["L3"] = l1
 
     energy = _coerce_optional_float(dps.get(QCCDZ_DP_SESSION_ENERGY))
     firmware = _coerce_optional_text(dps.get(QCCDZ_DP_SYSTEM_VERSION))
@@ -278,7 +286,7 @@ def decode_qccdz_metrics(
         current_l1=l1.current if l1 else 0.0,
         power_l1=l1.power if l1 else 0.0,
         phases=phases,
-        total_power=l1.power if l1 else 0.0,
+        total_power=total_power,
         session_energy_kwh=round(energy / 100.0, 2) if energy is not None else None,
         session_duration_s=None,
         last_session_energy_kwh=None,
@@ -310,6 +318,22 @@ def _qccdz_plug_in_action(raw: Any) -> str | None:
     if auto_start is None:
         return None
     return "charge" if auto_start else "idle"
+
+
+# How far the charger's own power figure may stray from three times L1's V x A
+# before it is not read as a three-phase charge. DP 48 is quantised to 0.1 kW
+# (about 1 % at the 6 A minimum on three phases), so 8 % leaves room for that
+# but not for a single-phase unit whose power briefly lags its current.
+_QCCDZ_THREE_PHASE_TOLERANCE = 0.08
+
+
+def _qccdz_reports_three_phases(l1: PhaseMetrics, raw_power: float | None) -> bool:
+    """Whether DP 48 carries three phases' worth of power rather than L1's."""
+    per_phase_kw = l1.voltage * l1.current / 1000.0
+    if raw_power is None or per_phase_kw <= 0.0:
+        return False
+    ratio = (raw_power / 10.0) / per_phase_kw
+    return abs(ratio - 3.0) <= 3.0 * _QCCDZ_THREE_PHASE_TOLERANCE
 
 
 def _qccdz_do_charge(raw: Any) -> bool | None:

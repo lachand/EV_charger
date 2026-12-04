@@ -21,6 +21,7 @@ ISSUE_CONNECTION_REFUSED = "connection_refused"
 ISSUE_TIDY_ENTITIES = "tidy_entities"
 ISSUE_LEGACY_DEVICE_ID = "legacy_device_id"
 ISSUE_CLOUD_AUTH_FAILED = "cloud_auth_failed"
+ISSUE_PROFILE_MISMATCH = "profile_mismatch"
 
 
 def _issue_id(entry_id: str, kind: str) -> str:

@@ -432,6 +432,10 @@
       "title": "La borne refuse la connexion",
       "description": "La borne a {host} est joignable mais refuse son port de controle. Ces bornes n'acceptent qu'une seule connexion locale a la fois : verifiez que l'appli Smart Life ou une autre integration Tuya ne la monopolise pas."
     },
+    "profile_mismatch": {
+      "title": "Les donnees de la borne ne correspondent pas au profil choisi",
+      "description": "La borne repond, mais aucun de ses points de donnees ne correspond au profil `{profile}` : toutes les entites restent inconnues. Lancez l'action **profile_assistant** (Outils de developpement > Actions) pour voir quel profil convient a cette borne, puis choisissez-le dans **Profil de la borne / mapping DP** dans les options de l'integration."
+    },
     "tidy_entities": {
       "title": "Masquer les entites avancees",
       "fix_flow": {

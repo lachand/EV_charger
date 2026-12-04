@@ -108,6 +108,8 @@ def _coordinator(monkeypatch, *, entry_data=None, options=None, client=None, dat
     coord._base_interval_s = 30
     coord._release_until = None
     coord.regulating = False
+    coord._unmapped_polls = 0
+    coord._profile_mismatch_raised = False
     coord.update_interval = timedelta(seconds=30)
     coord.last_discovery = None
     coord.new_local_key = None
@@ -238,11 +240,12 @@ def test_the_client_is_rebuilt_once_before_the_reauth_and_a_good_read_recovers(m
     )
 
     coord = _failing(monkeypatch, fault=ConnectionFault.UNDECRYPTABLE)
-    coord.client.metrics_results = [None, "recovered"]
+    recovered = _metrics()
+    coord.client.metrics_results = [None, recovered]
     coord._consecutive_failures = UNDECRYPTABLE_FAILURES_BEFORE_REAUTH - 1
     coord._undecryptable_since = coord.clock.now - UNDECRYPTABLE_GRACE_SECONDS
 
-    assert asyncio.run(coord._async_update_data()) == "recovered"
+    assert asyncio.run(coord._async_update_data()) is recovered
 
     assert ("connect",) in coord.client.calls
     assert coord._undecryptable_since is None
@@ -1140,3 +1143,150 @@ def test_a_new_coordinator_starts_clean(monkeypatch):
         coord.solar_surplus_controller,
     ):
         assert attached_later is None
+
+
+# --- _async_check_profile_match: a profile that decodes nothing (#115, #110) ------
+
+
+def _unmapped(**overrides):
+    return _metrics(status=None, work_state_debug="UNKNOWN", phases={}, **overrides)
+
+
+def _poll_unmapped(coord, polls):
+    for _ in range(polls):
+        coord._async_check_profile_match(_unmapped())
+
+
+def test_a_profile_that_decodes_nothing_raises_a_repair_after_several_polls(monkeypatch):
+    from tuya_ev_charger.coordinator import PROFILE_MISMATCH_POLLS
+
+    coord = _coordinator(monkeypatch)
+    coord.client.dp_profile = "depow_v2"
+
+    _poll_unmapped(coord, PROFILE_MISMATCH_POLLS - 1)
+    assert coord.issues == []
+
+    _poll_unmapped(coord, 1)
+    assert coord.issues == [
+        ("raise", "profile_mismatch", {"translation_placeholders": {"profile": "depow_v2"}})
+    ]
+
+    # Raised once, not on every later poll.
+    _poll_unmapped(coord, 5)
+    assert len(coord.issues) == 1
+
+
+def test_a_poll_that_decodes_clears_the_repair_and_the_count(monkeypatch):
+    from tuya_ev_charger.coordinator import PROFILE_MISMATCH_POLLS
+
+    coord = _coordinator(monkeypatch)
+    coord.client.dp_profile = "depow_v2"
+    _poll_unmapped(coord, PROFILE_MISMATCH_POLLS)
+    coord.issues.clear()
+
+    coord._async_check_profile_match(_metrics(status="idle"))
+
+    assert coord.issues == [("clear", "profile_mismatch")]
+    # A clear is only sent when something was raised.
+    coord._async_check_profile_match(_metrics(status="idle"))
+    assert coord.issues == [("clear", "profile_mismatch")]
+
+
+def test_a_charger_in_a_state_the_profile_names_is_never_a_mismatch(monkeypatch):
+    from tuya_ev_charger.coordinator import PROFILE_MISMATCH_POLLS
+
+    coord = _coordinator(monkeypatch)
+    coord.client.dp_profile = "qccdz_v1"
+    # No status mapped but a raw state string and a voltage: partly understood.
+    for _ in range(PROFILE_MISMATCH_POLLS * 2):
+        coord._async_check_profile_match(
+            _metrics(status=None, work_state_debug="SOMETHING", phases={})
+        )
+        coord._async_check_profile_match(
+            _metrics(status=None, work_state_debug="UNKNOWN", phases={"L1": object()})
+        )
+
+    assert coord.issues == []
+
+
+def test_unmapped_polls_must_be_consecutive(monkeypatch):
+    from tuya_ev_charger.coordinator import PROFILE_MISMATCH_POLLS
+
+    coord = _coordinator(monkeypatch)
+    coord.client.dp_profile = "depow_v2"
+    for _ in range(PROFILE_MISMATCH_POLLS * 2):
+        _poll_unmapped(coord, PROFILE_MISMATCH_POLLS - 1)
+        coord._async_check_profile_match(_metrics(status="idle"))
+
+    assert coord.issues == []
+
+
+# --- #106: a session that ended while Home Assistant was down --------------------
+
+
+def test_a_session_that_ended_during_a_restart_is_logged_not_noted(monkeypatch):
+    """#106: the restored meter held a running session, and the first poll after the
+    restart already shows its DP 105. Noting it would lose the session for good."""
+    coord = _coordinator(monkeypatch, options={"peak_price": 0.2})
+    coord.hass.bus = types.SimpleNamespace(async_fire=lambda event, data: None)
+    coord.session_history = _History()
+
+    asyncio.run(coord._async_log_completed_session(_finished(), resumed_mid_session=True))
+
+    assert coord.session_history.seen == []
+    (record,) = coord.session_history.recorded
+    assert record.energy_kwh == 7.2
+    assert coord._session_log_primed is True
+
+
+def test_a_stored_session_already_logged_is_not_logged_again_after_a_mid_session_restart(
+    monkeypatch,
+):
+    coord = _coordinator(monkeypatch)
+    coord.session_history = _History(new=False)
+
+    asyncio.run(coord._async_log_completed_session(_finished(), resumed_mid_session=True))
+
+    assert coord.session_history.recorded == []
+    assert coord.session_history.seen == []
+    assert coord._session_log_primed is True
+
+
+def test_the_meter_holding_energy_at_the_first_poll_marks_the_run_as_resumed(monkeypatch):
+    """The flag is read before metering: a counter that dropped would clear it."""
+    coord = _coordinator(monkeypatch)
+    coord.session_meter.solar_kwh = 3.0
+    seen = []
+
+    async def _log(metrics, *, resumed_mid_session=False):
+        seen.append(resumed_mid_session)
+
+    async def _noop(metrics):
+        return None
+
+    coord._async_log_completed_session = _log
+    coord._async_track_vehicle_energy = _noop
+    coord._async_meter_session = lambda metrics: coord.session_meter.clear()
+
+    asyncio.run(coord._async_on_metrics(_metrics()))
+
+    assert seen == [True]
+
+
+def test_an_empty_meter_does_not_mark_the_run_as_resumed(monkeypatch):
+    coord = _coordinator(monkeypatch)
+    seen = []
+
+    async def _log(metrics, *, resumed_mid_session=False):
+        seen.append(resumed_mid_session)
+
+    async def _noop(metrics):
+        return None
+
+    coord._async_log_completed_session = _log
+    coord._async_track_vehicle_energy = _noop
+    coord._async_meter_session = lambda metrics: None
+
+    asyncio.run(coord._async_on_metrics(_metrics()))
+
+    assert seen == [False]
