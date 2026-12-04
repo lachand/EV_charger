@@ -26,6 +26,7 @@ from .const import (
     CHARGER_PROFILES,
     CONF_CHARGER_PROFILE,
     CONF_CHARGER_PROFILE_JSON,
+    CONF_CHARGING_EVIDENCE_FROM_ENERGY,
     CONF_DEVICE_ID,
     CONF_LOCAL_KEY,
     CONF_MAC,
@@ -36,6 +37,7 @@ from .const import (
     CONFIG_ENTRY_VERSION,
     DEFAULT_CHARGER_PROFILE,
     DEFAULT_CHARGER_PROFILE_JSON,
+    DEFAULT_CHARGING_EVIDENCE_FROM_ENERGY,
     DEFAULT_SCAN_INTERVAL_SECONDS,
     DOMAIN,
     LIVE_APPLIABLE_OPTION_KEYS,
@@ -58,6 +60,7 @@ from .entity_cleanup import (
     unavailable_capability_keys,
 )
 from .errors import validation_error
+from .option_values import option_bool
 from .repairs import (
     ISSUE_TIDY_ENTITIES,
     async_clear,
@@ -250,6 +253,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         charger_profile=_charger_profile(entry),
         charger_profile_json=_charger_profile_json(entry),
         max_current_a=_max_charge_current_a(entry),
+        charging_evidence=option_bool(
+            entry.options,
+            CONF_CHARGING_EVIDENCE_FROM_ENERGY,
+            DEFAULT_CHARGING_EVIDENCE_FROM_ENERGY,
+        ),
     )
 
     try:

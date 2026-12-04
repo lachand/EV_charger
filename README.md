@@ -612,6 +612,8 @@ charging, instead of holding the last value.
 | `scan_interval` | Polling interval, seconds |
 | `charger_profile` / `charger_profile_json` | DP mapping; custom JSON overrides, validated on save |
 | `continuous_current` | 1 A steps (default **on**) |
+| `stop_resending_unanswered_start` | Experimental, off by default (#105): stop re-sending the start command after 90 s to a car that does not answer; the decision reason reads `vehicle_not_responding` |
+| `charging_evidence_from_energy` | Experimental, off by default (#107): on `depow_v2` / `generic_v1`, treat a charger that reports "not charging" as charging while its session energy keeps rising (seen after a reboot). A charge that ends in the same state can read as charging for up to 10 minutes. Needs a reload |
 | `max_charge_current_a` / `min_charge_current_a` | Your circuit's rating; `0` uses the charger's. On the `qccdz_v1` profile the charger reports no limit of its own, so `0` means 16 A and a higher value (up to 32) raises it for a 32 A unit |
 | `installation_phases` | `1` or `3`; scales every watts-to-amps conversion (surplus target, both protection caps) |
 | `max_inverter_power_w` / `total_load_sensor_entity_id` | Cap total load under a hybrid inverter's rating; `0` disables |
@@ -930,6 +932,91 @@ Common outcomes:
 
 A Tuya charger accepts **only one local connection at a time**. If Home
 Assistant cannot connect, make sure no other integration or app is holding it.
+
+### The car does not resume after a pause
+
+Some cars go to sleep once a charge has been paused for a few minutes and then
+ignore the charger's start command — reported on Stellantis e-CMP cars (Peugeot
+e-208 / e-2008, Opel Corsa-e). The charger shows the car plugged in, not charging. On a
+charger that does not report DP 140, the integration used to re-send the start
+every cycle, and the charger beeped on every attempt.
+
+This behaviour is **experimental and off by default** (option *Stop re-sending the
+start command to a car that does not answer*, under *Charger and polling*; it has
+not been validated on hardware yet). With it on, the start is re-sent for 90 s at
+most. After that,
+`sensor.surplus_last_decision_reason` reads **`vehicle_not_responding`** and the
+command is left alone: the charger stays authorised, so a car that wakes up on
+its own (unlocked, say) starts charging without help. A new 90 s series starts
+after a charge, an unplug, a new forced charge, a write from the charge session
+switch, a press on *Reboot charger* / *Ready to charge*, or once regulation has
+not wanted a start for 10 min (a long cloud, the next off-peak window).
+
+What wakes such a car is an interruption of the pilot signal, which a charger
+reboot provides. Two automations can do it on that reason, **once** until the
+car has charged or been unplugged: a car that is full, or at its charge limit,
+does not answer either, and must not get the charger rebooted again and again.
+
+First create a toggle helper (*Settings > Devices & services > Helpers*) with
+the entity ID `input_boolean.<charger>_wake_reboot_done`. Then reboot once:
+
+```yaml
+alias: EV - wake the car with a charger reboot
+mode: single
+triggers:
+  - trigger: state
+    entity_id: sensor.<charger>_surplus_last_decision_reason
+    to: vehicle_not_responding
+conditions:
+  - condition: state
+    entity_id: input_boolean.<charger>_wake_reboot_done
+    state: "off"
+actions:
+  # Set first, so that a failed press does not leave the way open for a loop.
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.<charger>_wake_reboot_done
+  - action: button.press
+    target:
+      entity_id: button.<charger>_reboot_charger
+  # With `mode: single`, at most one reboot every 30 min, even if the toggle is
+  # cleared by mistake.
+  - delay: "00:30:00"
+```
+
+And allow the next reboot once the car charges, or has been gone for 5 min:
+
+```yaml
+alias: EV - allow the next wake-up reboot
+mode: single
+triggers:
+  - trigger: state
+    entity_id: sensor.<charger>_evcc_status
+    to: "C"
+  # Held, so that a passing "A" (no vehicle) does not reopen the loop.
+  - trigger: state
+    entity_id: sensor.<charger>_evcc_status
+    to: "A"
+    for: "00:05:00"
+actions:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.<charger>_wake_reboot_done
+```
+
+`sensor.<charger>_evcc_status` is a diagnostic entity. An unplug shorter than
+5 min with no charge afterwards leaves the toggle on; turn it off by hand. A
+car plugged in again and not answering within 30 min of a reboot gets none: that
+trigger is dropped during the delay, and the steady reason does not raise it
+again. Reboot by hand.
+
+Caveats: a reboot resets the charger's own energy counter, and the recovery by
+reboot has been observed on a single charger/car pair (`depow_v2`,
+single-phase, Peugeot e-2008). These automations have not been run on that
+hardware, and what `evcc_status` reads while a car sleeps or the charger reboots
+has not been recorded: an `A` lasting 5 min with the car still plugged in clears
+the toggle by mistake, and if it recurs after every reboot only the delay limits
+them, to one every 30 min. Try it while you can watch the car before relying on it.
 
 ---
 

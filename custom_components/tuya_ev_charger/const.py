@@ -187,6 +187,13 @@ CONF_SURPLUS_STAY_AT_MIN_CURRENT = "surplus_stay_at_min_current"
 # In surplus mode, also charge from the grid during off-peak windows (#43).
 CONF_SURPLUS_CHARGE_IN_OFF_PEAK = "surplus_charge_in_off_peak"
 CONF_SURPLUS_HOLD_FROM_BATTERY = "surplus_hold_from_battery"
+# Stop re-sending the start command to a car that does not answer it (#105).
+# Off by default: not validated on hardware yet.
+CONF_STOP_RESENDING_UNANSWERED_START = "stop_resending_unanswered_start"
+# Believe the session energy counter over a charger that says it is not charging
+# (depow_v2 / generic_v1 after a reboot, #107). Off by default: not validated on
+# hardware yet.
+CONF_CHARGING_EVIDENCE_FROM_ENERGY = "charging_evidence_from_energy"
 
 # Options the solar-surplus controller owns end to end: it re-reads them itself
 # on a config-entry update (`SolarSurplusController.async_apply_settings`), and
@@ -212,6 +219,7 @@ LIVE_APPLIABLE_OPTION_KEYS: frozenset[str] = frozenset(
         CONF_SURPLUS_STAY_AT_MIN_CURRENT,
         CONF_SURPLUS_CHARGE_IN_OFF_PEAK,
         CONF_SURPLUS_HOLD_FROM_BATTERY,
+        CONF_STOP_RESENDING_UNANSWERED_START,
     }
 )
 
@@ -388,6 +396,8 @@ MAX_SURPLUS_RESTART_LOCK_MIN = 120
 DEFAULT_SURPLUS_STAY_AT_MIN_CURRENT = False
 DEFAULT_SURPLUS_CHARGE_IN_OFF_PEAK = False
 DEFAULT_SURPLUS_HOLD_FROM_BATTERY = False
+DEFAULT_STOP_RESENDING_UNANSWERED_START = False
+DEFAULT_CHARGING_EVIDENCE_FROM_ENERGY = False
 MIN_SURPLUS_THRESHOLD_W = 0
 MAX_SURPLUS_THRESHOLD_W = 22000
 MIN_SURPLUS_MAX_BATTERY_DISCHARGE_FOR_EV_W = 0

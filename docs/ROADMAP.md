@@ -12,6 +12,22 @@ Reading this file alone should be enough to resume without re-auditing the repo.
 ## Resume here
 
 - **Current version:** 2.26.2
+- **Charge denied after a reboot (unreleased):** seen on a `depow_v2` unit: DP
+  109 `IDLEINS` and DP 140 false while the car drew, DP 102 still updating.
+  `charging_evidence.py` now believes the energy counter after two rises and
+  holds that for 10 min past the last one; an accepted charge command or a new
+  DP 109 state drops the evidence, and a reading older than the hold is no
+  baseline. Known limits: a frozen DP 102 current with an unchanged state widens
+  the protection caps for up to 10 min (not letting a rebuilt reading widen a
+  cap was left until a dump shows DP 102's behaviour); below about 0.6 kW the
+  guard never arms. Ruled out: partial updates (every
+  poll is a full `status()`), stale state after reconnect (one connection per
+  call) and a guard on the reboot button (the status it would test was the wrong
+  value). `qccdz`, `feyree` and `custom_json` are left alone: no case seen.
+  **To confirm at the next occurrence:** a raw dump of DP 101/102/104/109/140
+  (is DP 102 L1 the real current? what is the DP 104 `v:400` alarm?), and
+  whether a stop is obeyed — DP 140 already reads false, so the read-back cannot
+  tell.
 - **2.26.2**: follow-up to #41, two points raised before replying to the
   reporter. (1) "Triphase isn't 220V" — verified false concern, French
   triphase is 3×230V phase-to-neutral, same nominal as single-phase; but
@@ -164,7 +180,7 @@ Reading this file alone should be enough to resume without re-auditing the repo.
   one from a sensor. `quality_scale.yaml` is now an internal checklist, not a
   tier claim (the manifest no longer declares one); it has no `todo` left
   (config-flow coverage is 100%).
-- **Suite:** 1199 tests, 99% line coverage (measured; unreleased work). CI green on all four jobs; `ruff format --check` now
+- **Suite:** 1425 tests, 98% line coverage (measured; unreleased work). CI green on all four jobs; `ruff format --check` now
   enforced.
 - **Hardware (2.24.0 pass, charger at 192.168.1.236, fw 1.9.7, no DP 140):**
   `async_set_charge_enabled(False/True)` round-trips — `WORKING → PAUSE/204`,
@@ -209,6 +225,7 @@ Reading this file alone should be enough to resume without re-auditing the repo.
 | **A7** | ✅ 2.14.0 | The previous roadmap described finished work. This file replaces it. |
 | **A8** | ✅ 2.24.0 | `_async_update_listener` (`__init__.py`) reloaded the *entire* integration on any config-entry update, including runtime-only flags stored in options: `switch.surplus_mode`, every `number`/`select` option write. Each flipped every entity Unavailable for a couple of seconds, and the reload drops the charger's single connection — a `charge_session` write in that gap is lost (#36). Fixed: a change confined to `LIVE_APPLIABLE_OPTION_KEYS` (`const.py` — surplus mode, profile, SOC thresholds, start/stop W, discharge budget, ramp cooldowns) now calls the new `SolarSurplusController.async_apply_settings()`, which re-reads `_settings_from_entry`, rebinds the tracked-sensor listeners, re-syncs config problems and forces one evaluation. Anything else still reloads. The `set_surplus_profile` service writes only allowlisted keys, so it rides the fast path too; `profile_assistant` writes `CONF_CHARGER_PROFILE` (not allowlisted) and still reloads, correctly, since it rebuilds the client. |
 | **A9** | ✅ Unreleased | `SolarSurplusController` kept its session (`_session_active`, energy, off-peak tally), force-charge and pause deadlines in memory only, dated with `monotonic()`. A restart or an options reload outside `LIVE_APPLIABLE_OPTION_KEYS` lost them: a pause stopped nothing (`only_stop_own_session`), `switch.force_charge` fell back to off, the departure deadline asked for the full target again. Fixed: `controller_state.py` (pure) converts deadlines to wall-clock only at the `Store` boundary; the controller restores them in `async_restore()`, saves with `async_delay_save` and on shutdown. Known limit: a car unplugged and replugged while HA was down is not detected; a restored session is dropped when the first read says no vehicle. `TimerState` (delays, cooldowns) is deliberately not persisted. |
+| **A10** | ✅ Unreleased | On a charger that does not report DP 140, `is_charging` falls back to DP 109 == `WORKING`, so a plugged-in car that does not draw (asleep: a Stellantis e-CMP after a pause, measured on `depow_v2`) never reads as charging. Every cycle of a forced, tariff, cap-only or surplus charge then re-sent DP 140 = True with no bound, and every write makes the charger beep. Fixed: the first start of a series stamps `TimerState.start_requested_since`; after `FIXED_START_ANSWER_TIMEOUT_S` (90 s — a start answers in 3 s, 18 s after a reboot) the apply layer stops sending DP 140 = True and reports the new `vehicle_not_responding` instead of the decided reason (kept in the trace as `decided_reason`, as for the `failed_*` outcomes). On the surplus path the reason also replaces `start_delay_pending` while the series is expired: alternating the two re-entered the reason 333 times in 4 h of steady sun in a simulation, re-firing any automation on it. A steady reason does not bound reboots by itself (7 in 4 h with a 2 min cloud every 20 min), so the README automation also keeps a one-reboot toggle, cleared by `evcc_status` `C`, or `A` held 5 min, and a 30 min delay: without it, a simulated charger reading `A` for 6 min after each reboot was rebooted 8 times in 1 h. The cost is that a trigger falling inside the delay is dropped. Current writes still go out. The last start leaves the charger authorised, so a car that wakes on its own still charges. Rearmed by a charge seen, an unplug, a new forced charge, a write from the charge session switch (regulation may then override a manual stop during a forced charge, as it did before; having the stop cancel the order would be a separate behaviour change), the reboot / ready-to-charge buttons, and by `FIXED_START_SERIES_GAP_S` (600 s) without a start wanted or its delay being served — not by a single idle verdict, since the surplus path alternates a start with the start delay and a surplus hovering at its threshold would never time out. The gap must exceed the slowest poll (300 s). **Not covered:** a charger outage shorter than the gap does not rearm; whether the charger comes back still authorised is unverified. Not persisted (a restart opens a new 90 s series). **Known limit:** a charger that reports DP 140 = True while the car sleeps reads as charging, never re-sends and never sees the reason; no such case is known. |
 | — | ✅ 2.14.0 | Formatting was never enforced: 35 of 49 files had drifted, including stray 8/16/20-space indents in the surplus controller. `ruff format --check .` is now part of CI. |
 
 ---

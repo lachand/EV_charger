@@ -583,3 +583,21 @@ def test_the_dry_run_fires_an_event_and_shows_a_notification(monkeypatch):
     assert payload["decision"] == "would_start"
     assert payload["entry_id"] == "e1"
     assert notes
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [({}, False), ({"charging_evidence_from_energy": True}, True)],
+)
+def test_the_energy_evidence_option_reaches_the_client_and_defaults_off(
+    monkeypatch, options, expected
+):
+    """#107 is opt-in: untouched options leave the charger's own state believed."""
+    import tuya_ev_charger as pkg
+
+    _patch_setup(monkeypatch)
+    entry = _entry(options=options)
+
+    assert asyncio.run(pkg.async_setup_entry(_Hass(), entry)) is True
+
+    assert entry.runtime_data.client.kwargs["charging_evidence"] is expected

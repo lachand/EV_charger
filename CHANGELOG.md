@@ -7,6 +7,24 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- **Two experimental options, off by default (#105, #107, thanks @gaetanars).**
+  Both change how every `depow_v2` charger behaves and have not been validated on
+  hardware, so they ship disabled and nothing changes unless they are turned on.
+  - *Stop re-sending the start command to a car that does not answer* (#105): on a
+    charger without DP 140, a sleeping car never reads as charging and the start was
+    re-sent every cycle, beeping each time. On, it stops after 90 s and the decision
+    reason reads `vehicle_not_responding`. Applied live.
+  - *Believe the energy counter over a charger that says it is not charging* (#107):
+    after a reboot a charger was seen reporting "plugged in" while the car charged.
+    On, status, charge switch, current and power follow the energy counter once it
+    has risen twice, with a warning in the log. A charge that ends in the same state
+    can read as charging for up to 10 minutes. Applies to `depow_v2` and
+    `generic_v1`; changing it reloads the integration.
+- **`tools/capture_dps.py`:** records how a charger's data points change over time,
+  to see which DP moves for each action and whether the charger refreshes at all.
+
 ## 2.29.0-beta2
 
 Pre-release: HACS offers it only with beta versions enabled.

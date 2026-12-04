@@ -1120,3 +1120,78 @@ def test_shutdown_writes_the_state(monkeypatch):
     asyncio.run(h.controller.async_shutdown())
     assert store.data is not None
     assert store.data["pause_until"] is not None
+
+
+# --- a charge the charger denies after a reboot (2.29.0-beta1) --------------
+
+
+def test_a_charge_reported_as_plugged_in_after_a_reboot_is_seen(monkeypatch):
+    """DP 109 IDLEINS and DP 140 false while the car draws: only DP 102 told the
+    truth. Read as 0 W, the house-power limit counted the car as household load."""
+    import asyncio
+
+    from test_surplus_state_machine import Harness
+    from tuya_ev_charger import tuya_ev_charger as client_module
+    from tuya_ev_charger.tuya_ev_charger import TuyaEVChargerClient
+
+    energy = iter((0, 1, 2))
+
+    class _RebootedCharger(_FakeDevice):
+        def status(self):
+            metrics = {"L1": [2300, 60, 14], "e": next(energy)}
+            return {"dps": {"109": "IDLEINS", "140": False, "102": json.dumps(metrics)}}
+
+    monkeypatch.setattr(client_module.tinytuya, "Device", _RebootedCharger)
+    client = TuyaEVChargerClient("id", "192.0.2.1", "key", "3.4", charging_evidence=True)
+
+    async def _three_polls():
+        await client.async_connect()
+        return [await client.async_get_metrics() for _ in range(3)]
+
+    metrics = asyncio.run(_three_polls())[-1]
+
+    assert metrics.status == "charging"
+    assert metrics.do_charge is True
+    assert metrics.total_power == pytest.approx(1.38)
+
+    # 3880 W on the meter, 1380 W of it the car: 6 A fits under a 4000 W limit,
+    # but only if the car is removed from the household load.
+    harness = Harness(
+        monkeypatch, options={"max_house_power_w": 4000}, sensors={"sensor.grid": 3880}
+    )
+    assert harness.controller._caps.load_limit_current(metrics, (6, 10, 16)) == 6
+
+
+# --- a car that ignores the start command (Stellantis e-CMP after a pause) ---
+
+
+def _asleep_metrics():
+    """A charger without DP 140, car plugged in but not drawing: `IDLEINS`."""
+    from test_surplus_state_machine import _metrics
+
+    metrics = _metrics(charging=False, current_target=16)
+    metrics.do_charge = None
+    metrics.work_state_debug = "IDLEINS"
+    metrics.status = "plugged_in"
+    return metrics
+
+
+def test_the_start_command_is_not_re_sent_forever_to_a_car_that_never_answers(monkeypatch):
+    """Released bug: such a charger never reads as charging, so every cycle
+    re-sent DP 140 = True -- and every write makes the charger beep -- for as
+    long as the forced charge lasted. It now stops once the delay has run."""
+    import asyncio
+
+    from test_surplus_state_machine import Harness
+    from tuya_ev_charger.solar_surplus import FIXED_START_ANSWER_TIMEOUT_S
+
+    h = Harness(
+        monkeypatch, metrics=_asleep_metrics(), options={"stop_resending_unanswered_start": True}
+    )
+    asyncio.run(h.controller.async_force_charge_for(3600, 16))
+
+    reasons = [h.tick(10) for _ in range(60)]
+
+    starts = h.writes.count(("enabled", True))
+    assert starts == FIXED_START_ANSWER_TIMEOUT_S // 10
+    assert reasons[-1] == "vehicle_not_responding"
