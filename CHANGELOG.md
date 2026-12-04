@@ -7,7 +7,9 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
-## Unreleased
+## 2.29.0-beta2
+
+Pre-release: HACS offers it only with beta versions enabled.
 
 - **`qccdz_v1`: three-phase units report their real power (#115).** On a dé 11 kW
   (firmware 2.1.27-EU) DP 48 is the whole charger's power while DP 49/50 describe
