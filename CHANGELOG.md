@@ -7,6 +7,30 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- **`qccdz_v1`: three-phase units report their real power (#115).** On a dé 11 kW
+  (firmware 2.1.27-EU) DP 48 is the whole charger's power while DP 49/50 describe
+  one phase, so `total_power` showed a third of the charge and L2/L3 stayed
+  unknown. When DP 48 matches three times L1's voltage x current (within 8 %), the
+  total is DP 48's and L2/L3 mirror L1. Single-phase units are unaffected.
+- **A profile that decodes nothing is now reported (#115, #110).** If the charger
+  answers for six polls in a row and the profile yields no state, no phase and no
+  voltage, a `profile_mismatch` repair and a warning point at the
+  `profile_assistant` action. Cleared as soon as something decodes.
+- **A session that ended while Home Assistant was down is logged (#106).** If the
+  restored session meter held energy at the first poll after a restart or reload,
+  the charger's new DP 105 is now logged as a session instead of being noted and
+  skipped, which left "Last session cost" on the previous session.
+- **`qccdz_v1`: plug-in action (#109, thanks @BTexier).** DP 36 `auto_start_enabled`
+  is exposed as the plug-in action select (`charge` / `idle`), so a car no longer
+  starts a charge of a couple of seconds on plug-in outside the charging window.
+- **New option: start at the highest allowed current (#108, thanks @rschobben).**
+  With "Regulate on the protection limits alone" on and surplus mode off, a charge
+  starts at the highest current the protection limits allow instead of ramping up
+  from the minimum. Off by default.
+- **Dependencies:** `tinytuya>=1.21.1` (runtime and tests), ruff 0.17.6.
+
 ## 2.29.0-beta1
 
 Pre-release: HACS offers it only with beta versions enabled.

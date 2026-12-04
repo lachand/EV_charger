@@ -926,8 +926,17 @@ Confirmed working:
 - Other Tuya chargers using protocol 3.3 / 3.4 / 3.5 with the same DP layout
 - dé Portable EV Charger 3.5 / 3.7 kW on firmware 1.1.25+ (Tuya category
   `qccdz`, no DP 102) — pick the **`qccdz_v1`** profile (#46). Power, current,
-  voltage, session energy, status, temperature, faults, on/off and setpoint are
-  supported; the schedule, NFC and plug-in action are not mapped yet
+  voltage, session energy, status, temperature, faults, on/off, setpoint and
+  the plug-in action (DP 36, auto-start) are supported; the schedule and NFC are
+  not mapped yet
+- dé Portable EV Charger 11 kW, 3-phase, firmware 2.1.27-EU (`deM2E11B075A`, same
+  `qccdz` layout, product id `c8kwhktwaulxfb9c`) — pick **`qccdz_v1`**, not the
+  default `depow_v2` (#115). This layout reports one phase's voltage and current
+  (DP 49/50) but the whole charger's power (DP 48): when DP 48 matches three times
+  L1's power, the total power is DP 48's and L2/L3 mirror L1 (assumed balanced,
+  the firmware does not report them). Set **Installation phases** to 3. If the
+  charger answers but nothing is decoded, a repair notice points at the profile
+  assistant
 - dé EV Charger Wallbox 7.4 kW V2 (`deWB07B07BAU`, single-phase, firmware 7.x) —
   start/stop and current setpoint work, but the Wi-Fi module only refreshes the
   metrics DP (102) about every **10 minutes** unless the Tuya app is open
@@ -975,10 +984,12 @@ Everyone whose code, translation or documentation was merged:
   without DP 102 (#58, merged as #62), the qccdz session log (#68) and stop
   status (#67), the price sensor (#70), the diagnostics fix (#66), logging a
   session a restart caught mid-charge (#87), metering the session cost as the
-  energy flows (#88), the optional grid/solar/battery split (#89) and the
-  `tuya_ev_charger_session_ended` event (#90).
+  energy flows (#88), the optional grid/solar/battery split (#89), the
+  `tuya_ev_charger_session_ended` event (#90) and the qccdz plug-in action,
+  DP 36 (#109).
 - [@rschobben](https://github.com/rschobben): no more beeping on an empty
-  charger with "Regulate on the protection limits alone" (#97).
+  charger with "Regulate on the protection limits alone" (#97) and the optional
+  start at the highest current the protection limits allow (#108).
 - [@gaetanars](https://github.com/gaetanars): reconnection after
   `release_connection` (#71), reporting a refused current write (#73), the
   surplus controller cleanup (#74) and surplus state that survives a restart
