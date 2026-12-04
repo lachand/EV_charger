@@ -149,9 +149,12 @@ Everything else — battery thresholds, forecast, curtailment — is optional.
   below the low threshold it may not.
 - Optional battery net-discharge guard: discharge above the configured budget is
   subtracted from the available surplus, downshifting rather than stopping when
-  possible.
+  possible. The sensor reads **positive while the battery discharges**; if yours
+  goes negative when discharging, tick the invert option. Negative (charging)
+  values count as 0.
 - Forecast is optional and used only as an anti-drop guard, to avoid stopping on
-  a short cloud transient.
+  a short cloud transient. Use a **power** sensor (W or kW) for the upcoming
+  production, such as a "next hour" estimate, not an energy (kWh) sensor.
 - Quick profiles via `select.surplus_profile`:
   - `eco` — conservative, avoids battery discharge
   - `balanced` — default
@@ -636,7 +639,7 @@ charging, instead of holding the last value.
 | `surplus_battery_net_discharge_sensor_entity_id`, `surplus_battery_net_discharge_sensor_inverted` | Optional discharge guard |
 | `surplus_allow_battery_discharge_for_ev` / `surplus_max_battery_discharge_for_ev_w` | Battery budget for the EV |
 | `surplus_hold_from_battery` | Off by default; needs the battery SOC sensor. While the battery is above the low threshold, a running charge is walked up to the highest current the protection caps allow and held there, instead of following the grid meter — for inverters that do not zero the meter by themselves while they discharge. With a net-discharge sensor it is also bounded by the battery budget above (`ev − grid − discharge + budget`); without one it only stops at the low threshold, so set both. A charge is still *started* by surplus. At the low threshold the off-peak fallback or the battery stop takes over as before (#50) |
-| `surplus_forecast_sensor_entity_id` | Optional 1 h solar forecast, anti-drop guard |
+| `surplus_forecast_sensor_entity_id` | Optional 1 h solar forecast (a power sensor in W or kW, e.g. "next hour"), anti-drop guard: 65 % live surplus + 35 % forecast, 180 s smoothing, 500 W drop guard |
 
 ## Services
 
