@@ -71,12 +71,15 @@ class TuyaEVChargerClient:
         charger_profile: str = DEFAULT_CHARGER_PROFILE,
         charger_profile_json: str = DEFAULT_CHARGER_PROFILE_JSON,
         max_current_a: int = 0,
+        charging_evidence: bool = False,
     ) -> None:
         # Only the qccdz profile reads it: that layout has no DP 152 to report the
         # charger's own limit, so the user's setting stands in for it. 0 = default.
         self._max_current_a = max_current_a
         self._qccdz_session = QccdzSessionClock()
         self._charging_evidence = ChargingEvidence()
+        # Opt-in (#107): off, the charger's own state is always believed.
+        self._use_charging_evidence = charging_evidence
         self._device_id = device_id
         self._host = host
         self._local_key = local_key
@@ -360,7 +363,10 @@ class TuyaEVChargerClient:
         # Only the built-in DP 102 layouts: qccdz and feyree have their own state
         # DPs, a custom mapping may point anywhere, no such case was seen on any
         # of them, and nobody here can test them.
-        if self._dp_profile in (CHARGER_PROFILE_DEPOW_V2, CHARGER_PROFILE_GENERIC_V1):
+        if self._use_charging_evidence and self._dp_profile in (
+            CHARGER_PROFILE_DEPOW_V2,
+            CHARGER_PROFILE_GENERIC_V1,
+        ):
             return self._charging_evidence.apply(metrics, dps, self._dp, time.time())
         return metrics
 

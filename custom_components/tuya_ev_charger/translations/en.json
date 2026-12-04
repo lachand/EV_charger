@@ -89,7 +89,13 @@
             "data": {
               "scan_interval": "Refresh interval (seconds)",
               "charger_profile": "Charger profile / DP mapping",
-              "charger_profile_json": "Custom DP mapping (JSON, optional)"
+              "charger_profile_json": "Custom DP mapping (JSON, optional)",
+              "charging_evidence_from_energy": "Believe the energy counter over a charger that says it is not charging (experimental)",
+              "stop_resending_unanswered_start": "Stop re-sending the start command to a car that does not answer (experimental)"
+            },
+            "data_description": {
+              "charging_evidence_from_energy": "Experimental, off by default. After a reboot some chargers report \"plugged in\" while the car is charging; when the session energy keeps rising in that state, treat it as charging. Applies to the depow_v2 and generic_v1 profiles only. Not validated on hardware yet.",
+              "stop_resending_unanswered_start": "Experimental, off by default. On a charger that does not report DP 140, a sleeping car never reads as charging and the start command is re-sent every cycle, making the charger beep. With this on, it stops after 90 s and the decision reason reads vehicle_not_responding. Not validated on hardware yet."
             }
           },
           "current": {

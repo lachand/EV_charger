@@ -534,3 +534,36 @@ def test_cap_only_fast_start_option_survives_the_options_form(enabled):
     assert result["data"]["cap_only_start_at_max_current"] is enabled
     settings = settings_from_entry(types.SimpleNamespace(options=result["data"]))
     assert settings.cap_only_start_at_max_current is enabled
+
+
+def test_the_experimental_start_watch_and_energy_evidence_default_off():
+    """#105 and #107 ship opt-in: nothing changes for anyone who has not asked."""
+    from tuya_ev_charger.surplus_settings import settings_from_entry
+
+    assert (
+        settings_from_entry(types.SimpleNamespace(options={})).stop_resending_unanswered_start
+        is False
+    )
+    chosen = settings_from_entry(
+        types.SimpleNamespace(options={"stop_resending_unanswered_start": True})
+    )
+    assert chosen.stop_resending_unanswered_start is True
+
+
+@pytest.mark.parametrize(
+    "key", ["stop_resending_unanswered_start", "charging_evidence_from_energy"]
+)
+@pytest.mark.parametrize("enabled", [True, False])
+def test_the_experimental_options_survive_the_options_form(key, enabled):
+    result = _submit(_flow(), {"device": {key: enabled}})
+
+    assert result["data"][key] is enabled
+
+
+def test_only_the_start_watch_is_applied_live_the_evidence_option_reloads():
+    """The start watch is read by the controller; the evidence option lives in the
+    client, which is only built at setup."""
+    from tuya_ev_charger.const import LIVE_APPLIABLE_OPTION_KEYS
+
+    assert "stop_resending_unanswered_start" in LIVE_APPLIABLE_OPTION_KEYS
+    assert "charging_evidence_from_energy" not in LIVE_APPLIABLE_OPTION_KEYS

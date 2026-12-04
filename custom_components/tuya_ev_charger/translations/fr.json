@@ -89,7 +89,13 @@
             "data": {
               "scan_interval": "Intervalle de rafraichissement (secondes)",
               "charger_profile": "Profil chargeur / mapping DP",
-              "charger_profile_json": "Mapping DP custom (JSON, optionnel)"
+              "charger_profile_json": "Mapping DP custom (JSON, optionnel)",
+              "charging_evidence_from_energy": "Croire le compteur d'energie plutot qu'une borne qui dit ne pas charger (experimental)",
+              "stop_resending_unanswered_start": "Ne plus renvoyer la commande de demarrage a une voiture qui ne repond pas (experimental)"
+            },
+            "data_description": {
+              "charging_evidence_from_energy": "Experimental, desactive par defaut. Apres un redemarrage, certaines bornes indiquent \"branche\" alors que la voiture charge ; quand l'energie de la session continue d'augmenter dans cet etat, on la considere comme en charge. Profils depow_v2 et generic_v1 uniquement. Pas encore valide sur materiel.",
+              "stop_resending_unanswered_start": "Experimental, desactive par defaut. Sur une borne qui ne remonte pas la DP 140, une voiture endormie n'apparait jamais en charge et la commande de demarrage est renvoyee a chaque cycle, ce qui fait bipper la borne. Active, elle s'arrete au bout de 90 s et la raison de decision devient vehicle_not_responding. Pas encore valide sur materiel."
             }
           },
           "current": {

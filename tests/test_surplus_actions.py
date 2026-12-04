@@ -53,7 +53,9 @@ def _controller(client=None, options=None):
         add_job=lambda target, *args: hass.jobs.append((target, args)),
         jobs=[],
     )
-    entry = types.SimpleNamespace(options=options or {}, title="t", entry_id="e1")
+    # The unanswered-start watch (#105) is opt-in; these tests exercise it.
+    options = {"stop_resending_unanswered_start": True, **(options or {})}
+    entry = types.SimpleNamespace(options=options, title="t", entry_id="e1")
     coordinator = _Coordinator()
     controller = solar_surplus.SolarSurplusController(
         hass=hass, entry=entry, client=client or _Client(), coordinator=coordinator
@@ -745,7 +747,9 @@ def _asleep_harness(monkeypatch):
     from test_regressions import _asleep_metrics
     from test_surplus_state_machine import Harness
 
-    h = Harness(monkeypatch, metrics=_asleep_metrics())
+    h = Harness(
+        monkeypatch, metrics=_asleep_metrics(), options={"stop_resending_unanswered_start": True}
+    )
     _run(h.controller.async_force_charge_for(3600, 16))
     for _ in range(12):
         h.tick(10)
@@ -780,7 +784,9 @@ def test_the_surplus_path_stops_re_sending_too(monkeypatch):
     from test_regressions import _asleep_metrics
     from test_surplus_state_machine import Harness
 
-    h = Harness(monkeypatch, metrics=_asleep_metrics())
+    h = Harness(
+        monkeypatch, metrics=_asleep_metrics(), options={"stop_resending_unanswered_start": True}
+    )
     starts_at = []
     for _ in range(40):
         if h.tick(10) == "vehicle_not_responding" and not starts_at:
@@ -807,6 +813,7 @@ def _sleeping_car_harness(monkeypatch, **kwargs):
     from test_regressions import _asleep_metrics
     from test_surplus_state_machine import Harness
 
+    kwargs.setdefault("options", {"stop_resending_unanswered_start": True})
     return Harness(monkeypatch, metrics=_asleep_metrics(), **kwargs)
 
 
@@ -957,3 +964,23 @@ def test_a_rearm_shows_the_start_delay_again(monkeypatch):
     reasons = [h.tick(10) for _ in range(4)]
 
     assert "start_delay_pending" in reasons
+
+
+# --- #105 is opt-in: with the option off the start is re-sent as before ------------------------
+
+
+def test_the_start_watch_is_inert_unless_the_option_is_on():
+    from tuya_ev_charger.solar_surplus import FIXED_START_ANSWER_TIMEOUT_S
+
+    client = _Client()
+    c = _controller(client, options={"stop_resending_unanswered_start": False})
+    c._timers.start_requested_since = 100.0
+
+    reason = _run(
+        c._async_start_charge(
+            _verdict(target_current=None), _data(), 100.0 + FIXED_START_ANSWER_TIMEOUT_S * 10
+        )
+    )
+
+    assert reason != "vehicle_not_responding"
+    assert client.calls == [("enabled", True)]

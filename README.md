@@ -612,6 +612,8 @@ charging, instead of holding the last value.
 | `scan_interval` | Polling interval, seconds |
 | `charger_profile` / `charger_profile_json` | DP mapping; custom JSON overrides, validated on save |
 | `continuous_current` | 1 A steps (default **on**) |
+| `stop_resending_unanswered_start` | Experimental, off by default (#105): stop re-sending the start command after 90 s to a car that does not answer; the decision reason reads `vehicle_not_responding` |
+| `charging_evidence_from_energy` | Experimental, off by default (#107): on `depow_v2` / `generic_v1`, treat a charger that reports "not charging" as charging while its session energy keeps rising (seen after a reboot). A charge that ends in the same state can read as charging for up to 10 minutes. Needs a reload |
 | `max_charge_current_a` / `min_charge_current_a` | Your circuit's rating; `0` uses the charger's. On the `qccdz_v1` profile the charger reports no limit of its own, so `0` means 16 A and a higher value (up to 32) raises it for a 32 A unit |
 | `installation_phases` | `1` or `3`; scales every watts-to-amps conversion (surplus target, both protection caps) |
 | `max_inverter_power_w` / `total_load_sensor_entity_id` | Cap total load under a hybrid inverter's rating; `0` disables |
@@ -939,7 +941,10 @@ e-208 / e-2008, Opel Corsa-e). The charger shows the car plugged in, not chargin
 charger that does not report DP 140, the integration used to re-send the start
 every cycle, and the charger beeped on every attempt.
 
-The start is now re-sent for 90 s at most. After that,
+This behaviour is **experimental and off by default** (option *Stop re-sending the
+start command to a car that does not answer*, under *Charger and polling*; it has
+not been validated on hardware yet). With it on, the start is re-sent for 90 s at
+most. After that,
 `sensor.surplus_last_decision_reason` reads **`vehicle_not_responding`** and the
 command is left alone: the charger stays authorised, so a car that wakes up on
 its own (unlocked, say) starts charging without help. A new 90 s series starts

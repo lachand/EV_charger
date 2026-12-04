@@ -30,6 +30,7 @@ from .const import (
     CONF_OFF_PEAK_SENSOR_INVERTED,
     CONF_OFF_PEAK_WINDOWS,
     CONF_PRICE_SENSOR_ENTITY_ID,
+    CONF_STOP_RESENDING_UNANSWERED_START,
     CONF_SURPLUS_ADJUST_DOWN_COOLDOWN_S,
     CONF_SURPLUS_ADJUST_UP_COOLDOWN_S,
     CONF_SURPLUS_ALLOW_BATTERY_DISCHARGE_FOR_EV,
@@ -69,6 +70,7 @@ from .const import (
     DEFAULT_OFF_PEAK_SENSOR_INVERTED,
     DEFAULT_OFF_PEAK_WINDOWS,
     DEFAULT_PRICE_SENSOR_ENTITY_ID,
+    DEFAULT_STOP_RESENDING_UNANSWERED_START,
     DEFAULT_SURPLUS_ADJUST_DOWN_COOLDOWN_S,
     DEFAULT_SURPLUS_ADJUST_UP_COOLDOWN_S,
     DEFAULT_SURPLUS_ALLOW_BATTERY_DISCHARGE_FOR_EV,
@@ -150,6 +152,7 @@ class SolarSurplusSettings:
     stay_at_min_current: bool
     charge_in_off_peak: bool
     hold_from_battery: bool
+    stop_resending_unanswered_start: bool
     forecast_sensor_entity_id: str
     external_charge_allowed_sensor_entity_id: str
     external_charge_allowed_sensor_inverted: bool
@@ -365,6 +368,11 @@ def settings_from_entry(entry: ConfigEntry) -> SolarSurplusSettings:
             options,
             CONF_SURPLUS_HOLD_FROM_BATTERY,
             DEFAULT_SURPLUS_HOLD_FROM_BATTERY,
+        ),
+        stop_resending_unanswered_start=option_bool(
+            options,
+            CONF_STOP_RESENDING_UNANSWERED_START,
+            DEFAULT_STOP_RESENDING_UNANSWERED_START,
         ),
         forecast_sensor_entity_id=_option_str(
             options,

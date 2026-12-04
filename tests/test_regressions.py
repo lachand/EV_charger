@@ -1142,7 +1142,7 @@ def test_a_charge_reported_as_plugged_in_after_a_reboot_is_seen(monkeypatch):
             return {"dps": {"109": "IDLEINS", "140": False, "102": json.dumps(metrics)}}
 
     monkeypatch.setattr(client_module.tinytuya, "Device", _RebootedCharger)
-    client = TuyaEVChargerClient("id", "192.0.2.1", "key", "3.4")
+    client = TuyaEVChargerClient("id", "192.0.2.1", "key", "3.4", charging_evidence=True)
 
     async def _three_polls():
         await client.async_connect()
@@ -1185,7 +1185,9 @@ def test_the_start_command_is_not_re_sent_forever_to_a_car_that_never_answers(mo
     from test_surplus_state_machine import Harness
     from tuya_ev_charger.solar_surplus import FIXED_START_ANSWER_TIMEOUT_S
 
-    h = Harness(monkeypatch, metrics=_asleep_metrics())
+    h = Harness(
+        monkeypatch, metrics=_asleep_metrics(), options={"stop_resending_unanswered_start": True}
+    )
     asyncio.run(h.controller.async_force_charge_for(3600, 16))
 
     reasons = [h.tick(10) for _ in range(60)]

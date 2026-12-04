@@ -200,6 +200,7 @@ def _client(monkeypatch, profile, write_reply=None, **kwargs):
 
     monkeypatch.setattr(client_module.tinytuya, "Device", _Device)
     monkeypatch.setattr(client_module, "COMMAND_VERIFY_DELAY_S", 0)
+    kwargs.setdefault("charging_evidence", True)
     client = client_module.TuyaEVChargerClient("id", "192.0.2.1", "key", "3.4", profile, **kwargs)
     asyncio.run(client.async_connect())
     return client
@@ -246,3 +247,18 @@ def test_a_custom_mapping_is_left_alone(monkeypatch):
     )
     assert client.dp_profile == "custom_json"
     assert _statuses(client, 3) == ["plugged_in"] * 3
+
+
+# --- #107 is opt-in: by default the charger's own state is believed ----------------------------
+
+
+def test_the_charger_state_is_believed_unless_the_option_is_on(monkeypatch):
+    client = _client(monkeypatch, "depow_v2", charging_evidence=False)
+
+    assert set(_statuses(client, 6)) == {"plugged_in"}
+
+
+def test_the_client_does_not_use_the_evidence_by_default():
+    from tuya_ev_charger.tuya_ev_charger import TuyaEVChargerClient
+
+    assert TuyaEVChargerClient("id", "192.0.2.1", "key", "3.4")._use_charging_evidence is False

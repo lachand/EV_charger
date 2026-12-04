@@ -89,7 +89,13 @@
             "data": {
               "scan_interval": "Interval obnoven\u00ed (sekundy)",
               "charger_profile": "Profil nab\u00edje\u010dky / mapov\u00e1n\u00ed DP",
-              "charger_profile_json": "Vlastn\u00ed mapov\u00e1n\u00ed DP (JSON, voliteln\u00e9)"
+              "charger_profile_json": "Vlastn\u00ed mapov\u00e1n\u00ed DP (JSON, voliteln\u00e9)",
+              "charging_evidence_from_energy": "Up\u0159ednostnit \u010d\u00edta\u010d energie p\u0159ed nab\u00edje\u010dkou, kter\u00e1 hl\u00e1s\u00ed, \u017ee nenab\u00edj\u00ed (experiment\u00e1ln\u00ed)",
+              "stop_resending_unanswered_start": "P\u0159estat znovu pos\u00edlat p\u0159\u00edkaz ke startu autu, kter\u00e9 neodpov\u00edd\u00e1 (experiment\u00e1ln\u00ed)"
+            },
+            "data_description": {
+              "charging_evidence_from_energy": "Experiment\u00e1ln\u00ed, ve v\u00fdchoz\u00edm stavu vypnuto. Po restartu n\u011bkter\u00e9 nab\u00edje\u010dky hl\u00e1s\u00ed \u201ep\u0159ipojeno\u201c, zat\u00edmco auto nab\u00edj\u00ed; kdy\u017e energie relace v tomto stavu d\u00e1l roste, bere se to jako nab\u00edjen\u00ed. Pouze profily depow_v2 a generic_v1. Zat\u00edm neov\u011b\u0159eno na hardwaru.",
+              "stop_resending_unanswered_start": "Experiment\u00e1ln\u00ed, ve v\u00fdchoz\u00edm stavu vypnuto. U nab\u00edje\u010dky, kter\u00e1 nehl\u00e1s\u00ed DP 140, sp\u00edc\u00ed auto nikdy nevypad\u00e1 jako nab\u00edjej\u00edc\u00ed a p\u0159\u00edkaz ke startu se pos\u00edl\u00e1 v ka\u017ed\u00e9m cyklu, tak\u017ee nab\u00edje\u010dka p\u00edp\u00e1. Po zapnut\u00ed se po 90 s p\u0159estane pos\u00edlat a d\u016fvod rozhodnut\u00ed zn\u00ed vehicle_not_responding. Zat\u00edm neov\u011b\u0159eno na hardwaru."
             }
           },
           "current": {

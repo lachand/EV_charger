@@ -817,6 +817,9 @@ class SolarSurplusController:
         self._timers.start_last_wanted_ts = now
 
     def _start_unanswered(self, now: float) -> bool:
+        # Opt-in (#105): off, the start is re-sent as it always was.
+        if not self._settings.stop_resending_unanswered_start:
+            return False
         self._note_start_wanted(now)
         if not start_unanswered(
             self._timers.start_requested_since, now, FIXED_START_ANSWER_TIMEOUT_S
