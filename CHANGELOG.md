@@ -7,7 +7,9 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
-## Unreleased
+## 2.29.0-beta3
+
+Pre-release: HACS offers it only with beta versions enabled.
 
 - **Two experimental options, off by default (#105, #107, thanks @gaetanars).**
   Both change how every `depow_v2` charger behaves and have not been validated on
