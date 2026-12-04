@@ -898,6 +898,19 @@ python3 -m venv /tmp/ttv && /tmp/ttv/bin/pip install tinytuya
 /tmp/ttv/bin/python tools/tuya_autodetect_test.py --scantime 30
 ```
 
+To record how a charger's data points evolve (which DP moves when you start a
+charge or change the current, and whether it refreshes its values at all), use
+`tools/capture_dps.py` with the integration stopped, as the charger accepts one
+local connection at a time:
+
+```bash
+/tmp/ttv/bin/python tools/capture_dps.py --device-id <gwId> --host <ip> \
+    --local-key <key> --version 3.5 --duration 600 --out capture.jsonl
+```
+
+It prints what changed at each read and a per-DP count at the end. The local key
+is never printed or written.
+
 It scans for Tuya devices, reports each one's IP, protocol version and MAC, and
 **tests the control port (6668)**. Useful flags:
 
