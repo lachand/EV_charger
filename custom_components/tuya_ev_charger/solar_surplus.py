@@ -1092,24 +1092,6 @@ class SolarSurplusController:
         session_increment_kwh = power_kw * (elapsed_s / 3600.0)
         self._session_energy_kwh += max(0.0, session_increment_kwh)
         self._schedule_save()
-        self._record_curve_sample(power_kw)
-
-    def _record_curve_sample(self, power_kw: float) -> None:
-        """Feed one (delivered, power) reading into this car's charge curve.
-
-        Records against energy delivered *before* this increment, so a bucket
-        holds the power seen while at that fill level. Best-effort: learning a
-        curve must never disturb the charge it is watching.
-        """
-        curves = getattr(self._coordinator, "vehicle_curves", None)
-        if curves is None:
-            return
-        tracker = getattr(self._coordinator, "vehicle_tracker", None)
-        vehicle = tracker.active_vehicle if tracker is not None else None
-        try:
-            curves.record(vehicle, self._session_energy_kwh, power_kw)
-        except Exception as err:  # pragma: no cover  # noqa: BLE001 - accounting is best effort
-            LOGGER.debug("Could not record a charge-curve sample: %s", err)
 
     def _set_decision(self, reason: str) -> None:
         self._last_decision_reason = reason

@@ -504,6 +504,7 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         resumed_mid_session = not self._session_log_primed and self.session_meter.energy_kwh > 0
         await self._async_track_vehicle_energy(metrics)
         self._async_meter_session(metrics)
+        self._async_record_curve_sample(metrics)
         await self._async_log_completed_session(metrics, resumed_mid_session=resumed_mid_session)
         if self.vehicle_curves is not None:
             # Rate-limited inside; a charge samples every few seconds but the store
@@ -721,6 +722,26 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             return
         if changed:
             self._async_save_session_meter()
+
+    def _async_record_curve_sample(self, metrics: EVMetrics) -> None:
+        """Feed this poll's (delivered energy, power) reading into the car's curve.
+
+        Taken from the charger's own session counter, so it learns every charge
+        however it was started -- the surplus controller, the switch, the charger's
+        button or schedule. It used to hang off the controller's session, which
+        only exists when the controller itself starts the charge. Profiles that
+        report no live session energy simply learn nothing.
+        """
+        curves = self.vehicle_curves
+        energy_kwh = metrics.session_energy_kwh
+        if curves is None or energy_kwh is None:
+            return
+        tracker = self.vehicle_tracker
+        vehicle = tracker.active_vehicle if tracker is not None else None
+        try:
+            curves.record(vehicle, energy_kwh, ev_power_w(metrics) / 1000.0)
+        except Exception as err:  # noqa: BLE001 - learning a curve must not fail the poll
+            LOGGER.debug("Could not record a charge-curve sample: %s", err)
 
     def _async_save_session_meter(self) -> None:
         # A charge changes the meter on every poll; batch the writes.

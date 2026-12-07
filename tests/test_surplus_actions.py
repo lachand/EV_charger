@@ -425,24 +425,6 @@ def test_the_session_end_time_limit_applies_after_that_time_of_day(monkeypatch):
 # --- charge-curve learning --------------------------------------------------------------------
 
 
-def test_a_curve_sample_is_recorded_against_the_active_vehicle():
-    c = _controller()
-    recorded = []
-    c.coord.vehicle_curves = types.SimpleNamespace(
-        record=lambda vehicle, energy, power: recorded.append((vehicle, energy, power))
-    )
-    c.coord.vehicle_tracker = types.SimpleNamespace(active_vehicle="Zoe")
-    c._session_energy_kwh = 3.0
-
-    c._record_curve_sample(7.1)
-
-    assert recorded == [("Zoe", 3.0, 7.1)]
-
-
-def test_without_curve_storage_a_sample_is_ignored():
-    _controller()._record_curve_sample(7.1)  # must not raise
-
-
 # --- the power a deadline is planned on --------------------------------------------------------
 
 

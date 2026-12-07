@@ -1049,6 +1049,44 @@ def test_metrics_flush_the_curve_store_after_a_poll(monkeypatch):
     assert flushed == [coord.clock.now]
 
 
+def test_a_poll_feeds_the_curve_from_the_chargers_session_counter(monkeypatch):
+    coord = _coordinator(monkeypatch)
+    recorded = []
+    coord.vehicle_curves = types.SimpleNamespace(
+        record=lambda vehicle, energy, power: recorded.append((vehicle, energy, power))
+    )
+    coord.vehicle_tracker = None
+
+    coord._async_record_curve_sample(_metrics(session_energy_kwh=3.0, total_power=7.0))
+
+    assert recorded == [(None, 3.0, 7.0)]
+
+
+def test_the_curve_learns_whoever_started_the_charge(monkeypatch):
+    # No surplus controller attached at all: a manual charge still counts.
+    coord = _coordinator(monkeypatch)
+    recorded = []
+    coord.solar_surplus_controller = None
+    coord.vehicle_curves = types.SimpleNamespace(record=lambda *a: recorded.append(a))
+    coord.vehicle_tracker = types.SimpleNamespace(active_vehicle="Zoe")
+
+    coord._async_record_curve_sample(_metrics(session_energy_kwh=1.2, total_power=3.5))
+
+    assert recorded == [("Zoe", 1.2, 3.5)]
+
+
+def test_no_session_counter_means_no_curve_sample(monkeypatch):
+    coord = _coordinator(monkeypatch)
+    recorded = []
+    coord.vehicle_curves = types.SimpleNamespace(record=lambda *a: recorded.append(a))
+
+    coord._async_record_curve_sample(_metrics(session_energy_kwh=None))
+    coord.vehicle_curves = None
+    coord._async_record_curve_sample(_metrics(session_energy_kwh=2.0))  # must not raise
+
+    assert recorded == []
+
+
 # --- the poll interval and the health report ------------------------------------
 
 
