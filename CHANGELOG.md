@@ -17,6 +17,9 @@ published normally** and HACS offers them without enabling beta versions.
   draft `charger_profile_json` for a renumbered DP 102 layout, or, for scalar DPs no
   decoder reads, the DPs that look like the status, setpoint and on/off flag, as
   evidence for a device report. Nothing is applied automatically.
+- **The profile assistant recognises a working `depow_v2` charger whose status read has
+  no DP 140.** That DP is write-only on some firmwares (seen on 2.9.3, #118), and the
+  assistant used to answer `generic_v1` for them.
 - **README:** the compatibility list is now a table with a status per charger, what
   works, its limits and the issues about it.
 

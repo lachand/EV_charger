@@ -29,7 +29,7 @@ from .const import (
     QCCDZ_DP_CURRENT_TARGET,
     QCCDZ_DP_SWITCH,
 )
-from .dp_profile import validate_custom_dp_profile
+from .dp_profile import DP_PROFILE_MAP, validate_custom_dp_profile
 from .option_values import coerce_optional_bool, coerce_optional_int
 from .tuya_ev_charger import TuyaEVChargerClient
 
@@ -84,6 +84,12 @@ def match_builtin_profile(dps: dict[str, Any]) -> str | None:
         DP_WORK_STATE_DEBUG,
     }
     if known_depows.issubset(present):
+        return CHARGER_PROFILE_DEPOW_V2
+    # DP 140 (do_charge) is write-only on some firmwares and never appears in a
+    # status read (seen on a working depow_v2 charger, firmware 2.9.3, #118), so it
+    # cannot be required. The metrics blob, checked by value, stands in for it.
+    depow_readable = known_depows - {DP_DO_CHARGE}
+    if depow_readable.issubset(present) and looks_like_metrics(dps[DP_METRICS]):
         return CHARGER_PROFILE_DEPOW_V2
     # Tuya's standard `qccdz` layout: pilot state, switch and setpoint, and no
     # DP 102 blob (#46). DP 13 is checked by value: the number alone is generic.
@@ -156,7 +162,10 @@ def propose_mapping(dps: dict[str, Any], candidates: dict[str, list[str]]) -> di
             options = [dp for dp in candidates.get(role, []) if dp not in draft.values()]
             if len(options) == 1:
                 draft[role] = options[0]
-        if validate_custom_dp_profile(json.dumps(draft)) is None:
+        # A draft that only restates the depow_v2 numbers moves nothing: no point.
+        base = DP_PROFILE_MAP[DEFAULT_CHARGER_PROFILE]
+        moves = {role: dp for role, dp in draft.items() if dp != getattr(base, role)}
+        if moves and validate_custom_dp_profile(json.dumps(draft)) is None:
             return {
                 "kind": "custom_json",
                 "charger_profile_json": draft,

@@ -20,6 +20,20 @@ BLOB = json.dumps({"L1": [2300, 0, 0], "L2": [2300, 0, 0], "L3": [2300, 0, 0]})
 AFYEEV = {"3": "charger_charging", "4": 16, "9": 3, "18": True, "25": 1125}
 
 
+# A depow_v2 charger on firmware 2.9.3 (#118): a working one, whose status read has
+# no DP 140 because that DP is write-only.
+DEPOW_NO_DP140 = {
+    "101": 300,
+    "102": BLOB,
+    "106": json.dumps({"r": "Type B", "fv": "2.9.3", "cp": "5.2"}),
+    "107": "[6, 8, 10, 13, 16]",
+    "109": "WORKING",
+    "150": 8,
+    "152": 16,
+    "157": 1,
+}
+
+
 def _candidates(**by_role):
     roles = ("metrics", "charger_info", "do_charge", "current_target", "work_state_debug")
     return {role: by_role.get(role, []) for role in roles}
@@ -114,3 +128,24 @@ def test_a_scalar_layout_no_decoder_reads_is_evidence_only():
         "on_off_flag": ["18"],
     }
     assert "capture_dps.py" in proposal["note"]
+
+
+def test_a_depow_charger_whose_status_read_lacks_dp140_is_still_depow_v2():
+    from tuya_ev_charger.profile_assistant import match_builtin_profile, propose_mapping
+
+    assert match_builtin_profile(DEPOW_NO_DP140) == "depow_v2"
+    assert propose_mapping(DEPOW_NO_DP140, _candidates(metrics=["102"]))["kind"] == "builtin"
+
+
+def test_a_blob_without_the_other_depow_dps_is_not_taken_for_depow_v2():
+    from tuya_ev_charger.profile_assistant import match_builtin_profile
+
+    assert match_builtin_profile({"102": BLOB, "109": "WORKING"}) is None
+
+
+def test_a_draft_that_only_restates_the_default_numbers_is_not_offered():
+    from tuya_ev_charger.profile_assistant import propose_mapping
+
+    proposal = propose_mapping({"102": BLOB}, _candidates(metrics=["102"]))
+
+    assert proposal["kind"] == "draft_only"
