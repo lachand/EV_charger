@@ -1203,6 +1203,8 @@ Thank you to:
   [@rumbur2020-netizen](https://github.com/rumbur2020-netizen) (#95) and
   [@tankca-max](https://github.com/tankca-max) (#91): new models and setups, not
   all of them covered yet.
+- [@ahyear](https://github.com/ahyear): the AFYEEV data points and a capture taken
+  while charging (#110), which became the `afyeev_v1` profile.
 - [@robimarko](https://github.com/robimarko) and
   [@acidkewpie](https://github.com/acidkewpie): help and feedback to other users
   in the issues.
