@@ -222,6 +222,22 @@ class SurplusReader:
             return value * 1000.0
         return value
 
+    def read_forecast_power_w(self, entity_id: str) -> float | None:
+        """The forecast sensor in watts, accepting an energy sensor for the next hour.
+
+        Forecast integrations differ: Forecast.Solar offers a power in W, Solcast an
+        energy in Wh. Over the one-hour window this option models, Wh and W carry
+        the same number, so Wh is read as is. kWh is the same quantity a thousand
+        times smaller, and used to pass through unconverted, which made the
+        forecast look 1000 times too low.
+        """
+        value = self.read_sensor_power_w(entity_id)
+        if value is None:
+            return None
+        state = self._hass.states.get(entity_id)
+        unit = str(state.attributes.get("unit_of_measurement", "")).strip().lower() if state else ""
+        return value * 1000.0 if unit == "kwh" else value
+
     def read_sensor_numeric(self, entity_id: str) -> float | None:
         state = self._hass.states.get(entity_id)
         if state is None:

@@ -918,7 +918,7 @@ class SolarSurplusController:
     ) -> float:
         result = apply_forecast(
             raw_w=raw_surplus_w,
-            forecast_w=self._inputs.read_sensor_power_w(self._settings.forecast_sensor_entity_id),
+            forecast_w=self._inputs.read_forecast_power_w(self._settings.forecast_sensor_entity_id),
             now=now,
             state=ForecastState(
                 ema_w=self._forecast_ema_surplus_w,
