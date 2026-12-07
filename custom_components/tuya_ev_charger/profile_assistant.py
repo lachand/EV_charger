@@ -38,7 +38,15 @@ async def profile_assistant_report(client: TuyaEVChargerClient) -> dict[str, Any
     dps = await client.async_get_raw_dps()
     if dps is None:
         return {"error": "Unable to read DPS payload from charger."}
+    return build_report(dps)
 
+
+def build_report(dps: dict[str, Any]) -> dict[str, Any]:
+    """The assistant's findings for one raw read; no connection needed.
+
+    Also what the diagnostics download embeds, so a device report arrives with
+    the suggestion and the proposed mapping instead of asking for them.
+    """
     candidates: dict[str, list[str]] = {
         "metrics": [],
         "charger_info": [],
