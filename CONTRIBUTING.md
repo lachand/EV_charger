@@ -80,3 +80,9 @@ roadmap, including where the code was rewritten rather than merged:
 [@alexsxb](https://github.com/alexsxb),
 [@algirdasc](https://github.com/algirdasc),
 [@1ud0v1c0](https://github.com/1ud0v1c0).
+
+## Compatibility tables
+
+The charger tables in the README are generated: edit `docs/compatible-chargers.json`,
+then run `python tools/compat_table.py`. A test fails when the README and the data file
+disagree.

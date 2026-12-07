@@ -1,0 +1,248 @@
+{
+  "_comment": "Source of the compatibility tables in README.md. Edit this file, then run `python tools/compat_table.py` to rewrite the README. A test fails when the two disagree, or when a profile named here does not exist.",
+  "supported": [
+    {
+      "charger": "dé Portable EV Charger 3.5 kW, single-phase (`de-portable-ev-charger-3-5kw-v2`)",
+      "tuya_reference": "DP 102 JSON blob",
+      "firmware": null,
+      "profiles": [
+        "depow_v2"
+      ],
+      "status": "full",
+      "works": "Everything: start/stop, setpoint, power, current, voltage, energy, schedule, NFC",
+      "limits": null,
+      "refs": [
+        "reference device"
+      ]
+    },
+    {
+      "charger": "dé Mobile Wallbox 11 kW, 3-phase (CEE 16 A)",
+      "tuya_reference": "DP 102 JSON blob",
+      "firmware": null,
+      "profiles": [
+        "depow_v2"
+      ],
+      "status": "full",
+      "works": "As above, with L1/L2/L3",
+      "limits": null,
+      "refs": []
+    },
+    {
+      "charger": "Other Tuya chargers with the same DP layout",
+      "tuya_reference": "protocol 3.3 / 3.4 / 3.5, DP 101–189",
+      "firmware": null,
+      "profiles": [
+        "depow_v2",
+        "generic_v1"
+      ],
+      "status": "reported",
+      "works": "Same as above",
+      "limits": "Not tested model by model",
+      "refs": []
+    },
+    {
+      "charger": "dé Portable EV Charger 3.5 / 3.7 kW",
+      "tuya_reference": "category `qccdz`, no DP 102",
+      "firmware": "1.1.25+",
+      "profiles": [
+        "qccdz_v1"
+      ],
+      "status": "partial",
+      "works": "Power, current, voltage, session energy, status, temperature, faults, on/off, setpoint, plug-in action (DP 36)",
+      "limits": "Schedule and NFC are not mapped",
+      "refs": [
+        "#46"
+      ]
+    },
+    {
+      "charger": "dé Portable EV Charger 11 kW, 3-phase (`deM2E11B075A`)",
+      "tuya_reference": "`qccdz`, product id `c8kwhktwaulxfb9c`",
+      "firmware": "2.1.27-EU",
+      "profiles": [
+        "qccdz_v1"
+      ],
+      "status": "reported",
+      "works": "Same as the line above, plus total power",
+      "limits": "The charger reports one phase's voltage and current only: L2/L3 mirror L1 (balanced load assumed). Set *Installation phases* to 3. Pick `qccdz_v1`, not the default `depow_v2`",
+      "refs": [
+        "#115",
+        "#45"
+      ]
+    },
+    {
+      "charger": "dé Portable EV Charger 11 kW, 3-phase",
+      "tuya_reference": "`qccdz`",
+      "firmware": "2.1.26-E",
+      "profiles": [
+        "qccdz_v1"
+      ],
+      "status": "reported",
+      "works": "Same as the line above",
+      "limits": "Same limit",
+      "refs": [
+        "#45"
+      ]
+    },
+    {
+      "charger": "dé EV Charger Wallbox 7.4 kW V2 (`deWB07B07BAU`, single-phase)",
+      "tuya_reference": "DP 102 JSON blob",
+      "firmware": "7.x",
+      "profiles": [
+        "depow_v2"
+      ],
+      "status": "partial",
+      "works": "Start/stop, current setpoint",
+      "limits": "The Wi-Fi module refreshes DP 102 only about every **10 minutes** unless the Tuya app is open (a Tuya platform log quota, confirmed with the vendor; the charger's own screen is live). Use an external meter (Shelly Pro EM, ESP32, ...) as the grid/EV power sensor",
+      "refs": [
+        "#35"
+      ]
+    },
+    {
+      "charger": "Feyree portable charger, 3-phase (`ebdm8ax35pgodi2s`)",
+      "tuya_reference": "`qccdz`, product id `ebdm8ax35pgodi2s`",
+      "firmware": null,
+      "profiles": [
+        "feyree_v1"
+      ],
+      "status": "reported",
+      "works": "Per-phase voltage and current, power (V × A), energy, temperature, setpoint, start/stop, faults",
+      "limits": "Schedule and NFC are not mapped",
+      "refs": [
+        "#98"
+      ]
+    },
+    {
+      "charger": "AFYEEV single-phase charger, 16 A",
+      "tuya_reference": "DP 3 `charger_*` states, DP 4, DP 18; no DP 102",
+      "firmware": "2.0.0",
+      "profiles": [
+        "afyeev_v1"
+      ],
+      "status": "reported",
+      "works": "Start/stop, current setpoint, status, temperature, faults, power, session energy and cost once a session has ended",
+      "limits": "Power is a whole number of kW (the integer part) and there is no voltage, current or per-phase value, so use an external meter for surplus regulation. The session energy only appears when a session ends. A stop through DP 18 reads as paused, not as a finished session. Based on one capture",
+      "refs": [
+        "#110"
+      ]
+    },
+    {
+      "charger": "depow_v2 charger, firmware 2.9.3",
+      "tuya_reference": "DP 102 JSON blob",
+      "firmware": "2.9.3",
+      "profiles": [
+        "depow_v2"
+      ],
+      "status": "reported",
+      "works": "Setpoint changes reach the charger",
+      "limits": "Readings look stale while the charger sleeps (the module may serve cached values); under investigation, not confirmed",
+      "refs": [
+        "#118"
+      ]
+    }
+  ],
+  "not_supported": [
+    {
+      "charger": "WityPower 7.4 kW",
+      "tuya_reference": "`qccdz`, firmware V2.12.0",
+      "known": "Same family as `qccdz_v1`, power reported in watts on another DP",
+      "needed": "A capture taken while charging",
+      "refs": [
+        "#95"
+      ]
+    },
+    {
+      "charger": "Lectron Wi-Fi EV Charger",
+      "tuya_reference": "Tuya 3.5",
+      "known": "The local key is held by the vendor's own app",
+      "needed": "A Smart Life / Tuya account that owns the device",
+      "refs": [
+        "#91"
+      ]
+    }
+  ],
+  "matrix": {
+    "columns": [
+      {
+        "label": "`depow_v2` / `generic_v1`",
+        "profiles": [
+          "depow_v2",
+          "generic_v1"
+        ]
+      },
+      {
+        "label": "`qccdz_v1`",
+        "profiles": [
+          "qccdz_v1"
+        ]
+      },
+      {
+        "label": "`feyree_v1`",
+        "profiles": [
+          "feyree_v1"
+        ]
+      },
+      {
+        "label": "`afyeev_v1`",
+        "profiles": [
+          "afyeev_v1"
+        ]
+      }
+    ],
+    "rows": [
+      {
+        "feature": "Start / stop, current setpoint",
+        "cells": [
+          "✅",
+          "✅",
+          "✅",
+          "✅"
+        ]
+      },
+      {
+        "feature": "Power, current, voltage",
+        "cells": [
+          "✅",
+          "✅",
+          "✅ (power derived from V × A)",
+          "power only, in whole kW"
+        ]
+      },
+      {
+        "feature": "Per-phase values (L1/L2/L3)",
+        "cells": [
+          "✅",
+          "one phase measured (L2/L3 mirror L1 when the total power matches three phases)",
+          "✅",
+          "❌"
+        ]
+      },
+      {
+        "feature": "Session energy",
+        "cells": [
+          "✅",
+          "✅",
+          "✅",
+          "at the end of a session"
+        ]
+      },
+      {
+        "feature": "Temperature, faults",
+        "cells": [
+          "✅",
+          "✅",
+          "✅",
+          "✅"
+        ]
+      },
+      {
+        "feature": "Schedule, NFC",
+        "cells": [
+          "✅",
+          "❌",
+          "❌",
+          "❌"
+        ]
+      }
+    ]
+  }
+}

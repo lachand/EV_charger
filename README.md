@@ -1043,42 +1043,48 @@ its Tuya product id or its firmware: they are written out in the table below.
 
 ### Supported chargers
 
+<!-- compat:supported:start -->
 | Charger | Tuya reference | Firmware | Profile | Status | Works | Limits | Refs |
 |---|---|---|---|---|---|---|---|
 | dé Portable EV Charger 3.5 kW, single-phase (`de-portable-ev-charger-3-5kw-v2`) | DP 102 JSON blob | — | `depow_v2` | ✅ Full | Everything: start/stop, setpoint, power, current, voltage, energy, schedule, NFC | — | reference device |
-| dé Mobile Wallbox 11 kW, 3-phase (CEE 16 A) | DP 102 JSON blob | — | `depow_v2` | ✅ Full | As above, with L1/L2/L3 | — | |
-| Other Tuya chargers with the same DP layout | protocol 3.3 / 3.4 / 3.5, DP 101–189 | — | `depow_v2` or `generic_v1` | 🧪 Reported | Same as above | Not tested model by model | |
+| dé Mobile Wallbox 11 kW, 3-phase (CEE 16 A) | DP 102 JSON blob | — | `depow_v2` | ✅ Full | As above, with L1/L2/L3 | — |  |
+| Other Tuya chargers with the same DP layout | protocol 3.3 / 3.4 / 3.5, DP 101–189 | — | `depow_v2` or `generic_v1` | 🧪 Reported | Same as above | Not tested model by model |  |
 | dé Portable EV Charger 3.5 / 3.7 kW | category `qccdz`, no DP 102 | 1.1.25+ | `qccdz_v1` | 🟡 Partial | Power, current, voltage, session energy, status, temperature, faults, on/off, setpoint, plug-in action (DP 36) | Schedule and NFC are not mapped | #46 |
 | dé Portable EV Charger 11 kW, 3-phase (`deM2E11B075A`) | `qccdz`, product id `c8kwhktwaulxfb9c` | 2.1.27-EU | `qccdz_v1` | 🧪 Reported | Same as the line above, plus total power | The charger reports one phase's voltage and current only: L2/L3 mirror L1 (balanced load assumed). Set *Installation phases* to 3. Pick `qccdz_v1`, not the default `depow_v2` | #115, #45 |
 | dé Portable EV Charger 11 kW, 3-phase | `qccdz` | 2.1.26-E | `qccdz_v1` | 🧪 Reported | Same as the line above | Same limit | #45 |
 | dé EV Charger Wallbox 7.4 kW V2 (`deWB07B07BAU`, single-phase) | DP 102 JSON blob | 7.x | `depow_v2` | 🟡 Partial | Start/stop, current setpoint | The Wi-Fi module refreshes DP 102 only about every **10 minutes** unless the Tuya app is open (a Tuya platform log quota, confirmed with the vendor; the charger's own screen is live). Use an external meter (Shelly Pro EM, ESP32, ...) as the grid/EV power sensor | #35 |
 | Feyree portable charger, 3-phase (`ebdm8ax35pgodi2s`) | `qccdz`, product id `ebdm8ax35pgodi2s` | — | `feyree_v1` | 🧪 Reported | Per-phase voltage and current, power (V × A), energy, temperature, setpoint, start/stop, faults | Schedule and NFC are not mapped | #98 |
+| AFYEEV single-phase charger, 16 A | DP 3 `charger_*` states, DP 4, DP 18; no DP 102 | 2.0.0 | `afyeev_v1` | 🧪 Reported | Start/stop, current setpoint, status, temperature, faults, power, session energy and cost once a session has ended | Power is a whole number of kW (the integer part) and there is no voltage, current or per-phase value, so use an external meter for surplus regulation. The session energy only appears when a session ends. A stop through DP 18 reads as paused, not as a finished session. Based on one capture | #110 |
 | depow_v2 charger, firmware 2.9.3 | DP 102 JSON blob | 2.9.3 | `depow_v2` | 🧪 Reported | Setpoint changes reach the charger | Readings look stale while the charger sleeps (the module may serve cached values); under investigation, not confirmed | #118 |
+<!-- compat:supported:end -->
 
 ### Not supported yet
 
+<!-- compat:not-supported:start -->
 | Charger | Tuya reference | What is known | What is needed | Refs |
 |---|---|---|---|---|
-| AFYEEV single-phase charger | firmware 2.0.0, DP 3 / 4 / 9 / 18 | Status (DP 3) and session energy (DP 25) look decodable | Power scale and start/stop DP are not confirmed | #110 |
 | WityPower 7.4 kW | `qccdz`, firmware V2.12.0 | Same family as `qccdz_v1`, power reported in watts on another DP | A capture taken while charging | #95 |
 | Lectron Wi-Fi EV Charger | Tuya 3.5 | The local key is held by the vendor's own app | A Smart Life / Tuya account that owns the device | #91 |
+<!-- compat:not-supported:end -->
 
 ### What each profile reads
 
-| | `depow_v2` / `generic_v1` | `qccdz_v1` | `feyree_v1` |
-|---|---|---|---|
-| Start / stop, current setpoint | ✅ | ✅ | ✅ |
-| Power, current, voltage | ✅ | ✅ | ✅ (power derived from V × A) |
-| Per-phase values (L1/L2/L3) | ✅ | one phase measured (L2/L3 mirror L1 when the total power matches three phases) | ✅ |
-| Session energy | ✅ | ✅ | ✅ |
-| Temperature, faults | ✅ | ✅ | ✅ |
-| Schedule, NFC | ✅ | ❌ | ❌ |
+<!-- compat:matrix:start -->
+| | `depow_v2` / `generic_v1` | `qccdz_v1` | `feyree_v1` | `afyeev_v1` |
+|---|---|---|---|---|
+| Start / stop, current setpoint | ✅ | ✅ | ✅ | ✅ |
+| Power, current, voltage | ✅ | ✅ | ✅ (power derived from V × A) | power only, in whole kW |
+| Per-phase values (L1/L2/L3) | ✅ | one phase measured (L2/L3 mirror L1 when the total power matches three phases) | ✅ | ❌ |
+| Session energy | ✅ | ✅ | ✅ | at the end of a session |
+| Temperature, faults | ✅ | ✅ | ✅ | ✅ |
+| Schedule, NFC | ✅ | ❌ | ❌ | ❌ |
+<!-- compat:matrix:end -->
 
 ### How the profile is chosen
 
 - **When you add a charger**, the integration reads its data points once. If the
   *Charger profile* field was left on the default (`depow_v2`) and the DPs plainly
-  belong to another built-in layout (`qccdz_v1`, `feyree_v1`), that profile is used,
+  belong to another built-in layout (`qccdz_v1`, `feyree_v1`, `afyeev_v1`), that profile is used,
   and the choice is logged. A profile you picked yourself is never overridden, and a
   charger that matches nothing known keeps the one you selected.
 - **Afterwards**, if the charger answers but nothing is decoded for a few minutes,
@@ -1095,7 +1101,8 @@ supported natively, open a
 [device report](https://github.com/lachand/EV_charger/issues/new?template=device_report.yml)
 with a DP dump taken **while charging**, made with
 [`tools/capture_dps.py`](tools/capture_dps.py) (the local key is never printed or
-written). The table above is updated from those reports.
+written). The tables above are updated from those reports; they are rendered from
+[`docs/compatible-chargers.json`](docs/compatible-chargers.json) by `tools/compat_table.py`.
 
 ## HACS compatibility
 
