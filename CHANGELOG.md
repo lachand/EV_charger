@@ -7,6 +7,24 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## 2.29.0-beta6
+
+Pre-release: HACS offers it only with beta versions enabled.
+
+- **A depow status when DP 109 is missing (#113).** Some firmwares leave the state
+  string (DP 109) out of a read, and the status then showed `unknown`. DP 101 carries
+  the same state as a number, so it is used instead: sleep, plugged in, finished,
+  scheduled, paused, charging, fault. DP 109 still wins when it is there.
+- **The alarm sensor tells what the code means.** With DEPOW's table, the alarm gains
+  `code` and `reason` attributes (400 `overcurrent_protection`, 504 `control_pilot_fault`,
+  and so on). A code the table does not list has no reason.
+- **The last alarm is kept.** The alarm DP drops out of a read once the charger stops
+  reporting it, so the sensor went back to unknown and a night-time alarm was gone by
+  morning. The sensor now keeps `last_alarm`, `last_code`, `last_reason` and
+  `last_alarm_seen_at`, across restarts.
+- **A depow data-point map** in `docs/depow-dp-map.md`: what each DP is, with its
+  source and how sure we are.
+
 ## 2.29.0-beta5
 
 Pre-release: HACS offers it only with beta versions enabled.

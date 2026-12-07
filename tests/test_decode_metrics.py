@@ -251,3 +251,73 @@ def test_the_client_decodes_what_it_reads(monkeypatch):
 
     client._async_get_dps_payload = _none
     assert asyncio.run(client.async_get_metrics()) is None
+
+
+# --- DP 109 absent: the state comes from DP 101 (#113) ------------------------------------
+
+# The read a user got from a depow on firmware 1.9.22: DP 101 and no DP 109.
+FW_1_9_22_READ = {
+    "101": 101,
+    "102": '{"L1":[2330,0,0],"L2":[0,0,0],"L3":[0,0,0],"t":170,"p":0,"d":0,"e":0}',
+    "106": '{"r":"Type B, AC 30mA + DC 6mA","fv":"1.9.22"}',
+    "107": "[6, 8, 10, 13, 16]",
+    "150": 8,
+    "151": '{"m":0,"dt":0,"ss":"00:00","se":"08:00"}',
+    "152": 16,
+    "153": "fr",
+    "157": 1,
+    "188": False,
+    "190": 0,
+}
+
+
+def test_without_dp_109_the_state_is_read_from_dp_101():
+    m = _decode(FW_1_9_22_READ)
+
+    assert m.work_state == 101
+    assert m.work_state_debug == "SLEEP"
+    assert m.status == "sleep"
+
+
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [
+        (200, "plugged_in"),
+        (201, "charged"),
+        (202, "waiting"),
+        (204, "paused"),
+        (300, "charging"),
+        (400, "fault"),
+        (504, "fault"),
+    ],
+)
+def test_each_dp_101_code_gives_its_status(code, status):
+    assert _decode({**FW_1_9_22_READ, "101": code}).status == status
+
+
+def test_charging_on_dp_101_alone_counts_its_power():
+    reading = {**FW_1_9_22_READ, "101": 300, "102": L1_CHARGING}
+
+    m = _decode(reading)
+
+    assert m.status == "charging"
+    assert m.total_power == pytest.approx(1.975)
+
+
+def test_a_paused_charge_with_a_stale_power_reading_reads_zero():
+    reading = {**FW_1_9_22_READ, "101": 204, "102": L1_CHARGING}
+
+    assert _decode(reading).total_power == 0.0
+
+
+def test_an_unlisted_dp_101_code_stays_unknown():
+    m = _decode({**FW_1_9_22_READ, "101": 777})
+
+    assert m.status is None
+    assert m.work_state_debug == "UNKNOWN"
+
+
+def test_dp_109_still_wins_when_it_is_there():
+    m = _decode({**FW_1_9_22_READ, "101": 300, "109": "PAUSE"})
+
+    assert m.status == "paused"

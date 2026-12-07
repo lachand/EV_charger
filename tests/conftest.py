@@ -220,6 +220,19 @@ def _install_stubs() -> None:
     )
     _module("homeassistant.helpers.storage", Store=_Generic)
 
+    class _RestoreEntity:
+        """What the platforms use of RestoreEntity: the previous state, if a test sets one."""
+
+        restored_state: Any = None
+
+        async def async_added_to_hass(self) -> None:
+            return None
+
+        async def async_get_last_state(self) -> Any:
+            return self.restored_state
+
+    _module("homeassistant.helpers.restore_state", RestoreEntity=_RestoreEntity)
+
     class RegistryEntryDisabler(StrEnum):
         USER = "user"
         INTEGRATION = "integration"
