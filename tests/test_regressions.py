@@ -515,6 +515,15 @@ def test_the_tinytuya_floor_matches_between_manifest_and_tests():
         "bump manifest.json by hand — Dependabot cannot"
     )
 
+    # The real-Home-Assistant suite installs tinytuya from its own requirements file.
+    ha_requirements = (REPO_ROOT / "tests_ha" / "requirements.txt").read_text()
+    ha_tested = next(
+        line.strip() for line in ha_requirements.splitlines() if line.strip().startswith("tinytuya")
+    )
+    assert runtime == ha_tested, (
+        f"manifest requires {runtime!r} but tests_ha tests against {ha_tested!r}"
+    )
+
 
 def test_every_decision_reason_has_a_translated_state():
     """The reason sensor is an enum, so Home Assistant *rejects* a state outside

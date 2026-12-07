@@ -37,6 +37,11 @@ published normally** and HACS offers them without enabling beta versions.
   profile, proposed mapping).
 - **A forecast sensor in Wh or kWh is read correctly.** Solcast's next-hour forecast is
   an energy: Wh over one hour is W, and kWh was read a thousand times too low.
+- **Development:** `tools/ci.sh` replays the CI locally on Python 3.13 (the interpreter
+  decides which Home Assistant mypy checks against). A new suite, `tests_ha/`, runs the
+  config flow, setup, repairs and diagnostics on a real Home Assistant
+  (pytest-homeassistant-custom-component), with its own CI job; `tests/` keeps its stubs.
+  The compatibility tables are rendered from `docs/compatible-chargers.json`.
 - **README:** the compatibility list is now a table with a status per charger, what
   works, its limits and the issues about it.
 

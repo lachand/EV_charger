@@ -1,0 +1,5 @@
+# Real-Home-Assistant suite. It pins its own Home Assistant (through the plugin), so
+# it is installed in an environment of its own, apart from requirements-test.txt.
+pytest-homeassistant-custom-component>=0.13.316
+tinytuya>=1.21.1
+voluptuous-serialize>=2.7.0
