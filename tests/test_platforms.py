@@ -246,6 +246,79 @@ def test_a_measurement_sensor_is_empty_before_the_first_poll():
     assert sensors["voltage_l1"].native_value is None
 
 
+def _alarm_sensor(alarm):
+    data = types.SimpleNamespace(alarm=alarm)
+    coordinator = types.SimpleNamespace(data=data, connection_health={})
+    sensors = _by_id(_setup("sensor", _entry(None, _runtime(coordinator=coordinator))))
+    return sensors["alarm"], coordinator
+
+
+def test_the_alarm_sensor_gives_the_code_and_its_reason():
+    alarm = '{"t":"2026-12-01 09:00:32","v":400}'
+    sensor, _ = _alarm_sensor(alarm)
+
+    assert sensor.native_value == alarm
+    attributes = sensor.extra_state_attributes
+    assert attributes["code"] == 400
+    assert attributes["reason"] == "overcurrent_protection"
+
+
+def test_an_alarm_code_the_table_lacks_has_no_reason():
+    sensor, _ = _alarm_sensor('{"t":"x","v":999}')
+
+    assert sensor.extra_state_attributes["code"] == 999
+    assert "reason" not in sensor.extra_state_attributes
+
+
+def test_the_alarm_sensor_is_quiet_without_an_alarm():
+    sensor, _ = _alarm_sensor(None)
+
+    assert sensor.native_value is None
+    for key in ("code", "reason", "last_alarm", "last_alarm_seen_at"):
+        assert key not in sensor.extra_state_attributes
+
+
+def test_the_last_alarm_outlives_the_alarm_dp():
+    sensor, coordinator = _alarm_sensor('{"t":"2026-12-01 09:00:32","v":400}')
+    asyncio.run(sensor.async_added_to_hass())
+    coordinator.data = types.SimpleNamespace(alarm=None)  # the DP drops out of the read
+
+    attributes = sensor.extra_state_attributes
+
+    assert sensor.native_value is None
+    assert "code" not in attributes
+    assert attributes["last_alarm"] == '{"t":"2026-12-01 09:00:32","v":400}'
+    assert attributes["last_code"] == 400
+    assert attributes["last_reason"] == "overcurrent_protection"
+    assert attributes["last_alarm_seen_at"]
+
+
+def test_a_new_alarm_replaces_the_last_one():
+    sensor, coordinator = _alarm_sensor('{"t":"a","v":400}')
+    asyncio.run(sensor.async_added_to_hass())
+    coordinator.data = types.SimpleNamespace(alarm='{"t":"b","v":504}')
+    sensor._note_alarm()
+
+    assert sensor.extra_state_attributes["last_code"] == 504
+    assert sensor.extra_state_attributes["last_reason"] == "control_pilot_fault"
+
+
+def test_the_last_alarm_is_restored_after_a_restart():
+    sensor, _ = _alarm_sensor(None)
+    sensor.restored_state = types.SimpleNamespace(
+        attributes={
+            "last_alarm": '{"t":"2026-12-01 09:00:32","v":400}',
+            "last_alarm_seen_at": "2026-12-01T09:00:52+01:00",
+        }
+    )
+
+    asyncio.run(sensor.async_added_to_hass())
+
+    attributes = sensor.extra_state_attributes
+    assert attributes["last_code"] == 400
+    assert attributes["last_alarm_seen_at"] == "2026-12-01T09:00:52+01:00"
+
+
 def test_a_controller_sensor_reads_the_snapshot_and_listens_for_updates():
     controller = _Controller(trace={"gate": "battery"})
     runtime = _runtime(solar_surplus_controller=controller)

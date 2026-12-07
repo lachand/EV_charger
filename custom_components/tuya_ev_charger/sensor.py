@@ -24,6 +24,8 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
 
 from . import TuyaEVChargerRuntimeData
 from .charge_gates import DecisionReason
@@ -46,6 +48,7 @@ from .const import (
     CONF_VEHICLES,
     DEFAULT_VEHICLES,
 )
+from .depow_codes import alarm_code, alarm_reason
 from .entity import TuyaEVChargerEntity
 from .solar_surplus import SolarSurplusSnapshot
 from .vehicles import configured_vehicles
@@ -378,7 +381,10 @@ async def async_setup_entry(
     _ = hass
     runtime_data: TuyaEVChargerRuntimeData = entry.runtime_data
     entities: list[SensorEntity] = [
-        TuyaEVChargerSensor(entry, runtime_data, description) for description in SENSOR_DESCRIPTIONS
+        (TuyaEVChargerAlarmSensor if description.key == "alarm" else TuyaEVChargerSensor)(
+            entry, runtime_data, description
+        )
+        for description in SENSOR_DESCRIPTIONS
     ]
     entities.extend(
         TuyaEVChargerSurplusControllerSensor(entry, runtime_data, description)
@@ -705,6 +711,65 @@ class TuyaEVChargerSensor(TuyaEVChargerEntity, SensorEntity):
         if data is None:
             return None
         return self.entity_description.value_fn(data)
+
+
+class TuyaEVChargerAlarmSensor(RestoreEntity, TuyaEVChargerSensor):
+    """The charger's alarm, with a readable reason and the last one it raised.
+
+    The alarm DP is only in a read while the charger reports it: once it drops out
+    the state goes back to unknown, and the user who looks afterwards (an alarm in
+    the night, a restart) finds nothing. The last alarm is therefore kept, with the
+    time this integration first saw it, and restored across restarts (#113).
+    """
+
+    def __init__(
+        self,
+        entry: ConfigEntry,
+        runtime_data: TuyaEVChargerRuntimeData,
+        description: TuyaEVChargerSensorDescription,
+    ) -> None:
+        super().__init__(entry, runtime_data, description)
+        self._last_alarm: str | None = None
+        self._last_alarm_seen_at: str | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        previous = await self.async_get_last_state()
+        if previous is not None:
+            raw = previous.attributes.get("last_alarm")
+            seen_at = previous.attributes.get("last_alarm_seen_at")
+            self._last_alarm = raw if isinstance(raw, str) else None
+            self._last_alarm_seen_at = seen_at if isinstance(seen_at, str) else None
+        self._note_alarm()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._note_alarm()
+        super()._handle_coordinator_update()
+
+    def _note_alarm(self) -> None:
+        data = self.coordinator.data
+        current = data.alarm if data is not None else None
+        if current is not None and current != self._last_alarm:
+            self._last_alarm = current
+            self._last_alarm_seen_at = dt_util.now().isoformat()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attributes: dict[str, Any] = dict(self._attr_extra_state_attributes or {})
+        data = self.coordinator.data
+        current = data.alarm if data is not None else None
+        for prefix, raw in (("", current), ("last_", self._last_alarm)):
+            code = alarm_code(raw)
+            if code is not None:
+                attributes[f"{prefix}code"] = code
+                reason = alarm_reason(code)
+                if reason is not None:
+                    attributes[f"{prefix}reason"] = reason
+        if self._last_alarm is not None:
+            attributes["last_alarm"] = self._last_alarm
+            attributes["last_alarm_seen_at"] = self._last_alarm_seen_at
+        return attributes
 
 
 class TuyaEVChargerSurplusControllerSensor(TuyaEVChargerEntity, SensorEntity):

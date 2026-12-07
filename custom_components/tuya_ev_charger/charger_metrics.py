@@ -39,6 +39,7 @@ from .const import (
     QCCDZ_FAULT_LABELS,
     QCCDZ_MAX_CURRENT_A,
 )
+from .depow_codes import state_from_work_code
 from .dp_profile import DPProfile
 from .option_values import coerce_optional_bool, coerce_optional_int
 
@@ -159,6 +160,11 @@ def decode_metrics(dps: dict[str, Any], dp: DPProfile) -> EVMetrics:
     work_state_debug = _coerce_optional_text(dps.get(dp.work_state_debug)) or "UNKNOWN"
     work_state_debug = work_state_debug.strip().upper()
     do_charge = coerce_optional_bool(dps.get(dp.do_charge))
+    work_state = coerce_optional_int(dps.get(dp.work_state))
+    if work_state_debug == "UNKNOWN":
+        # DP 109 is not always in a read (a 1.9.22 firmware, #113); DP 101 carries
+        # the same state as a number, so use it rather than read `unknown`.
+        work_state_debug = state_from_work_code(work_state) or work_state_debug
 
     # The charger keeps reporting the last power reading after a session
     # ends, which corrupts surplus regulation and "car full" detection, so
@@ -166,7 +172,6 @@ def decode_metrics(dps: dict[str, Any], dp: DPProfile) -> EVMetrics:
     # reports DP 140 counts as charging when it says so, even if its DP 109
     # string is one we do not map to "charging" (#35).
     plug_in_raw = coerce_optional_int(dps.get(dp.plug_in_action))
-    work_state = coerce_optional_int(dps.get(dp.work_state))
     # Only SLEEP is overridden: PAUSE with a stale DP 102 must keep reading as
     # zero (#35), and DP 101 changes to 204 as soon as the charge is paused.
     asleep_but_charging = work_state_debug == "SLEEP" and work_state == WORK_STATE_CODE_CHARGING

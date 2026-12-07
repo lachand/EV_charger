@@ -9,7 +9,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tuya_ev_charger.const import DOMAIN
 
-from .conftest import AFYEEV_CHARGING, QCCDZ_IDLE, FakeDevice
+from .conftest import AFYEEV_CHARGING, DEPOW_NO_STATE_STRING, QCCDZ_IDLE, FakeDevice
 
 
 def _entry(profile: str) -> MockConfigEntry:
@@ -100,3 +100,41 @@ async def test_a_charger_with_no_lifetime_counter_gets_the_sensor_disabled(
         if e.unique_id.endswith("_energy_total")
     ]
     assert total.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+async def test_a_depow_without_dp_109_still_reports_a_status(
+    hass: HomeAssistant, fake_charger: type[FakeDevice]
+) -> None:
+    fake_charger.dps = dict(DEPOW_NO_STATE_STRING)
+    entry = _entry("depow_v2")
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert "paused" in {s.state for s in hass.states.async_all("sensor")}
+
+
+async def test_the_alarm_sensor_keeps_the_last_alarm_with_its_reason(
+    hass: HomeAssistant, fake_charger: type[FakeDevice]
+) -> None:
+    alarm = '{"t":"2026-12-01 09:00:32","v":400}'
+    fake_charger.dps = {**DEPOW_NO_STATE_STRING, "104": alarm}
+    entry = _entry("depow_v2")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    (sensor,) = [
+        e
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if e.unique_id.endswith("_alarm")
+    ]
+    state = hass.states.get(sensor.entity_id)
+    assert state is not None
+    assert state.state == alarm
+    assert state.attributes["code"] == 400
+    assert state.attributes["reason"] == "overcurrent_protection"
+    assert state.attributes["last_alarm"] == alarm

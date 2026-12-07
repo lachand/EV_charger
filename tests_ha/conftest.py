@@ -46,6 +46,20 @@ AFYEEV_CHARGING: dict[str, Any] = {
 QCCDZ_IDLE: dict[str, Any] = {"4": 16, "13": "controlpi_12v", "18": True, "38": "not_plugged_in"}
 
 
+# A depow on firmware 1.9.22 (#113): DP 101 and no DP 109, so the state comes from DP 101.
+DEPOW_NO_STATE_STRING: dict[str, Any] = {
+    "101": 204,
+    "102": '{"L1":[2330,0,0],"L2":[0,0,0],"L3":[0,0,0],"t":170,"p":0,"d":0,"e":0}',
+    "106": '{"r":"Type B, AC 30mA + DC 6mA","fv":"1.9.22"}',
+    "107": "[6, 8, 10, 13, 16]",
+    "150": 8,
+    "151": '{"m":0,"dt":0,"ss":"00:00","se":"08:00"}',
+    "152": 16,
+    "157": 1,
+    "188": False,
+}
+
+
 class FakeDevice:
     """Stands in for `tinytuya.Device`: answers a status read with fixed DPs."""
 
