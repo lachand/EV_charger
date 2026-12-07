@@ -36,6 +36,7 @@ from .const import (
 )
 from .discovery import async_scan_devices_by_id
 from .options_flow import TuyaEVChargerOptionsFlow
+from .profile_assistant import profile_for_new_entry
 from .tuya_ev_charger import (
     TuyaEVChargerClient,
 )
@@ -116,7 +117,20 @@ async def _async_validate_input(
         raise CannotConnectError
     # No IP in the title: it is a DHCP address the integration relocates on its
     # own, so baking it in would make the title lie after the first move.
-    return {"title": DEFAULT_NAME}
+    info = {"title": DEFAULT_NAME}
+    selected = str(data.get(CONF_CHARGER_PROFILE, DEFAULT_CHARGER_PROFILE))
+    # A charger of another family answers on the default profile without decoding
+    # anything (#115): when the form was left on the default, let the raw read pick
+    # the profile. Best effort, never a reason to refuse a charger that connects.
+    try:
+        raw_dps = await client.async_get_raw_dps()
+    except Exception:  # the read above already proved the link works
+        LOGGER.debug("Raw DP read for profile detection failed.", exc_info=True)
+        raw_dps = None
+    detected = profile_for_new_entry(selected, raw_dps)
+    if detected != selected:
+        info[CONF_CHARGER_PROFILE] = detected
+    return info
 
 
 class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -347,6 +361,16 @@ class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "unknown"
             else:
                 entry_data = {**user_input, **self._device_meta}
+                detected = info.get(CONF_CHARGER_PROFILE)
+                if detected:
+                    LOGGER.info(
+                        "The charger's data points match the '%s' profile, not '%s': "
+                        "using '%s'. Change it under Configure if that is wrong.",
+                        detected,
+                        entry_data.get(CONF_CHARGER_PROFILE),
+                        detected,
+                    )
+                    entry_data[CONF_CHARGER_PROFILE] = detected
                 return self.async_create_entry(title=info["title"], data=entry_data)
 
         return self.async_show_form(

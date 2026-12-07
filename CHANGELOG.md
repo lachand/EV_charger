@@ -7,6 +7,22 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- **The charger profile is detected when a charger is added.** If the form was left
+  on the default `depow_v2` and the charger's data points belong to another
+  built-in layout (`qccdz_v1`, `feyree_v1`), that profile is used instead of one that
+  decodes nothing (#115). A profile chosen on purpose is never overridden.
+- **The profile assistant proposes a mapping.** `proposed_mapping` in its report is a
+  draft `charger_profile_json` for a renumbered DP 102 layout, or, for scalar DPs no
+  decoder reads, the DPs that look like the status, setpoint and on/off flag, as
+  evidence for a device report. Nothing is applied automatically.
+- **The profile assistant recognises a working `depow_v2` charger whose status read has
+  no DP 140.** That DP is write-only on some firmwares (seen on 2.9.3, #118), and the
+  assistant used to answer `generic_v1` for them.
+- **README:** the compatibility list is now a table with a status per charger, what
+  works, its limits and the issues about it.
+
 ## 2.29.0-beta3
 
 Pre-release: HACS offers it only with beta versions enabled.
