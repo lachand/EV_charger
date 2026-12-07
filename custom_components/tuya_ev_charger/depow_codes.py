@@ -61,6 +61,18 @@ def state_from_work_code(code: int | None) -> str | None:
     return _STATE_FROM_CODE.get(code)
 
 
+def protection_alarm(code: int | None) -> str | None:
+    """An alarm text for a DP 101 protection code, in the shape DP 104 uses.
+
+    DEPOW's file carries the protection codes (400 to 507) on DP 101 and lists no other
+    alarm DP, so a charger that reports a protection only there still gets an alarm.
+    None for any other code, so a normal state never reads as an alarm.
+    """
+    if code is None or code not in PROTECTION_REASONS:
+        return None
+    return json.dumps({"v": code}, separators=(",", ":"))
+
+
 def alarm_code(alarm: str | None) -> int | None:
     """The numeric code inside a DP 104 alarm (`{"t": "...", "v": 400}`), if any."""
     if not alarm:

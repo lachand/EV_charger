@@ -58,3 +58,17 @@ def test_a_known_code_has_a_reason_and_an_unknown_one_does_not():
     assert alarm_reason(401) == "overvoltage_protection"
     assert alarm_reason(999) is None
     assert alarm_reason(None) is None
+
+
+def test_a_protection_code_makes_an_alarm_in_the_shape_dp_104_uses():
+    from tuya_ev_charger.depow_codes import alarm_code, protection_alarm
+
+    assert protection_alarm(400) == '{"v":400}'
+    assert alarm_code(protection_alarm(504)) == 504
+
+
+@pytest.mark.parametrize("code", [None, 101, 200, 204, 300, 399, 999])
+def test_a_normal_state_is_never_an_alarm(code):
+    from tuya_ev_charger.depow_codes import protection_alarm
+
+    assert protection_alarm(code) is None

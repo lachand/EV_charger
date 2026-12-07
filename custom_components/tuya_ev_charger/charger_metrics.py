@@ -39,7 +39,7 @@ from .const import (
     QCCDZ_FAULT_LABELS,
     QCCDZ_MAX_CURRENT_A,
 )
-from .depow_codes import state_from_work_code
+from .depow_codes import protection_alarm, state_from_work_code
 from .dp_profile import DPProfile
 from .option_values import coerce_optional_bool, coerce_optional_int
 
@@ -206,7 +206,8 @@ def decode_metrics(dps: dict[str, Any], dp: DPProfile) -> EVMetrics:
         nfc_enabled=coerce_optional_bool(dps.get(dp.nfc_cfg)),
         downcounter=coerce_optional_int(dps.get(dp.downcounter)),
         selftest=_coerce_optional_text(dps.get(dp.selftest)),
-        alarm=_coerce_optional_json_text(dps.get(dp.alarm)),
+        # DP 104 when the charger reports it; else a protection code carried by DP 101.
+        alarm=_coerce_optional_json_text(dps.get(dp.alarm)) or protection_alarm(work_state),
         adjust_current_options=_parse_int_list(dps.get(dp.adjust_current)),
         product_variant=coerce_optional_int(dps.get(dp.product_variant)),
         charger_info=charger_info,

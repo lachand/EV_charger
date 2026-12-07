@@ -7,6 +7,19 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## 2.29.0-beta7
+
+Pre-release: HACS offers it only with beta versions enabled.
+
+- **A depow protection is an alarm even without DP 104 (#113).** DEPOW's own file carries
+  the protection codes (400 overcurrent, 504 control pilot fault, and so on) on DP 101 and
+  lists no other alarm DP. A charger that reports a protection only there now gets an alarm
+  with its `code` and `reason`; DP 104 still wins when it is present. A normal state is never
+  an alarm.
+- **The depow data-point map** (`docs/depow-dp-map.md`) now records what DEPOW's file confirms
+  (DP 101 carries the protection codes, DP 156 is the ground-free mode) and what it does not
+  settle (the labels of DP 141 and 142 do not match how the restart button uses DP 142).
+
 ## 2.29.0-beta6
 
 Pre-release: HACS offers it only with beta versions enabled.
