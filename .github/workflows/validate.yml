@@ -75,3 +75,24 @@ jobs:
 
       - name: Run pytest
         run: pytest -q --cov --cov-report=term-missing
+
+  # The unit tests above run on hand-written stubs of Home Assistant. This job loads
+  # the real one (pytest-homeassistant-custom-component) and drives the config flow,
+  # setup, repairs and diagnostics through it, faking only tinytuya.Device.
+  ha-tests:
+    name: Tests (real Home Assistant)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install test dependencies
+        run: pip install -r tests_ha/requirements.txt
+
+      - name: Run pytest
+        run: python -m pytest -c tests_ha/pytest.ini tests_ha -q

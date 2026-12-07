@@ -17,9 +17,35 @@ published normally** and HACS offers them without enabling beta versions.
   draft `charger_profile_json` for a renumbered DP 102 layout, or, for scalar DPs no
   decoder reads, the DPs that look like the status, setpoint and on/off flag, as
   evidence for a device report. Nothing is applied automatically.
+- **A total energy sensor for chargers with a lifetime counter.** `sensor.energy_total`
+  (kWh, `total_increasing`) reads the AFYEEV's DP 1, which never resets: the better
+  source for the Energy dashboard, since that charger's session counter only moves when
+  a session ends. Created disabled on chargers that report no lifetime counter.
 - **The profile assistant recognises a working `depow_v2` charger whose status read has
   no DP 140.** That DP is write-only on some firmwares (seen on 2.9.3, #118), and the
   assistant used to answer `generic_v1` for them.
+- **`afyeev_v1` charger profile (#110).** AFYEEV single-phase chargers, firmware 2.0.0:
+  status from DP 3 (Tuya's standard `charger_*` vocabulary), start/stop on DP 18,
+  setpoint on DP 4, temperature on DP 24, faults on DP 10, and power on DP 9, which
+  is a whole number of kW (the integer part), so the power reading is coarse and
+  there is no voltage, current or per-phase value. The charger only updates its
+  session energy when a session ends, so the session is rebuilt from the lifetime
+  energy counter (DP 1): its cost and its log entry appear at the end, and a stop
+  through DP 18 reads as paused rather than ending the session. The profile
+  assistant recognises the layout. Based on a capture taken while charging; not
+  confirmed on other units.
+- **One-click repair for a wrong profile.** When the charger answers but the selected
+  profile decodes nothing and a built-in profile fits, the repair notice offers to
+  switch to it instead of asking to run the assistant.
+- **The diagnostics download includes the profile assistant's report** (suggested
+  profile, proposed mapping).
+- **A forecast sensor in Wh or kWh is read correctly.** Solcast's next-hour forecast is
+  an energy: Wh over one hour is W, and kWh was read a thousand times too low.
+- **Development:** `tools/ci.sh` replays the CI locally on Python 3.13 (the interpreter
+  decides which Home Assistant mypy checks against). A new suite, `tests_ha/`, runs the
+  config flow, setup, repairs and diagnostics on a real Home Assistant
+  (pytest-homeassistant-custom-component), with its own CI job; `tests/` keeps its stubs.
+  The compatibility tables are rendered from `docs/compatible-chargers.json`.
 - **README:** the compatibility list is now a table with a status per charger, what
   works, its limits and the issues about it.
 

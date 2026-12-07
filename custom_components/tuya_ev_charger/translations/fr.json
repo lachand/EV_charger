@@ -334,6 +334,9 @@
       "energy_session": {
         "name": "Energie de la session"
       },
+      "energy_total": {
+        "name": "Energie totale"
+      },
       "session_duration": {
         "name": "Duree de la session"
       },
@@ -493,6 +496,17 @@
     "repeated_short_sessions": {
       "title": "Plusieurs charges d'affilee se sont arretees tot",
       "description": "Les dernieres sessions ont chacune livre bien moins d'energie qu'une charge habituelle de cette voiture, ce qui peut indiquer un cable qui perd la connexion ou la voiture qui arrete elle-meme la session. Si ces charges devaient etre courtes, ignorez ce message ; sinon verifiez le branchement du cable. La notice disparait des qu'une session complete est enregistree."
+    },
+    "profile_mismatch_suggested": {
+      "title": "La borne correspond a un autre profil",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Utiliser le profil suggere",
+            "description": "La borne repond, mais aucun de ses points de donnees ne correspond au profil `{current}` : toutes les entites restent inconnues. Passer cette borne du profil `{current}` au profil `{profile}` ? C'est le profil integre dont la borne rapporte les points de donnees. Vous pourrez le rechanger dans **Profil de la borne / mapping DP** dans les options de l'integration."
+          }
+        }
+      }
     }
   },
   "services": {

@@ -80,3 +80,16 @@ roadmap, including where the code was rewritten rather than merged:
 [@alexsxb](https://github.com/alexsxb),
 [@algirdasc](https://github.com/algirdasc),
 [@1ud0v1c0](https://github.com/1ud0v1c0).
+
+## Compatibility tables
+
+The charger tables in the README are generated: edit `docs/compatible-chargers.json`,
+then run `python tools/compat_table.py`. A test fails when the README and the data file
+disagree.
+
+## Running the checks
+
+`tools/ci.sh` replays the CI (ruff, mypy, unit tests, real-Home-Assistant tests) on Python
+3.13 in `.venv-ci/`; add `--fast` to skip the real-Home-Assistant suite. The unit tests in
+`tests/` run on stubs of Home Assistant; `tests_ha/` loads the real one and has to be run
+separately (`python -m pytest -c tests_ha/pytest.ini tests_ha`).

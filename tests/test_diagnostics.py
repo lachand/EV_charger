@@ -181,3 +181,15 @@ def test_blank_sensor_options_are_skipped():
     entry = _entry(options={"surplus_sensor_entity_id": "  "})
 
     assert _dump(entry)["configured_surplus_sensors"] == {}
+
+
+def test_the_dump_carries_what_the_profile_assistant_makes_of_the_read():
+    report = _dump(_entry())["profile_assistant"]
+
+    assert report["suggested_profile"] == "generic_v1"
+    assert report["proposed_mapping"]["kind"] == "draft_only"
+    assert "109" in report["detected_dp_ids"]
+
+
+def test_there_is_no_assistant_report_without_a_raw_read():
+    assert _dump(_entry(runtime=False))["profile_assistant"] is None

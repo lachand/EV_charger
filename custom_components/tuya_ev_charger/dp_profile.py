@@ -14,6 +14,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from .const import (
+    AFYEEV_DP_CURRENT_TARGET,
+    AFYEEV_DP_DO_CHARGE,
+    AFYEEV_DP_FAULT,
+    AFYEEV_DP_STATUS,
+    CHARGER_PROFILE_AFYEEV_V1,
     CHARGER_PROFILE_CUSTOM_JSON,
     CHARGER_PROFILE_DEPOW_V2,
     CHARGER_PROFILE_FEYREE_V1,
@@ -157,6 +162,28 @@ DP_PROFILE_MAP: dict[str, DPProfile] = {
         downcounter="",
         selftest="",
         alarm=FEYREE_DP_FAULT,
+        charge_history="",
+        adjust_current="",
+        product_variant="",
+        dp_num="",
+        reboot="",
+        plug_in_action="",
+        schedule="",
+    ),
+    # AFYEEV: Tuya's standard work-state vocabulary on DP 3, decoded by
+    # `decode_afyeev_metrics` (#110). Start/stop is a plain bool on DP 18.
+    CHARGER_PROFILE_AFYEEV_V1: DPProfile(
+        metrics="",
+        charger_info="",
+        work_state="",
+        work_state_debug=AFYEEV_DP_STATUS,
+        do_charge=AFYEEV_DP_DO_CHARGE,
+        current_target=AFYEEV_DP_CURRENT_TARGET,
+        max_current_cfg="",
+        nfc_cfg="",
+        downcounter="",
+        selftest="",
+        alarm=AFYEEV_DP_FAULT,
         charge_history="",
         adjust_current="",
         product_variant="",

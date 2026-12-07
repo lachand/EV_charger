@@ -72,6 +72,31 @@ def test_a_power_sensor_is_read_in_watts_whatever_its_unit(state, unit, expected
     assert c._inputs.read_sensor_power_w("sensor.p") == expected
 
 
+@pytest.mark.parametrize(
+    ("state", "unit", "expected"),
+    [
+        ("1500", "W", 1500.0),
+        ("1.5", "kW", 1500.0),
+        # Solcast reports the next hour as an energy: Wh over one hour is W.
+        ("1500", "Wh", 1500.0),
+        ("1.5", "kWh", 1500.0),
+        ("1,5", " KWH ", 1500.0),
+        ("unavailable", "kWh", None),
+    ],
+)
+def test_a_forecast_sensor_may_be_a_power_or_the_energy_of_the_next_hour(state, unit, expected):
+    c = _controller(sensors={"sensor.f": _State(state, unit)})
+
+    assert c._inputs.read_forecast_power_w("sensor.f") == expected
+
+
+def test_a_missing_forecast_sensor_reads_as_none():
+    c = _controller()
+
+    assert c._inputs.read_forecast_power_w("") is None
+    assert c._inputs.read_forecast_power_w("sensor.absent") is None
+
+
 def test_a_missing_or_unconfigured_sensor_reads_as_none():
     c = _controller()
 

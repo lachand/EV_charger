@@ -15,13 +15,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import issue_registry as ir
 
-from .const import ADVANCED_ENTITY_KEYS, DOMAIN
+from .const import ADVANCED_ENTITY_KEYS, CONF_CHARGER_PROFILE, DOMAIN
 
 ISSUE_CONNECTION_REFUSED = "connection_refused"
 ISSUE_TIDY_ENTITIES = "tidy_entities"
 ISSUE_LEGACY_DEVICE_ID = "legacy_device_id"
 ISSUE_CLOUD_AUTH_FAILED = "cloud_auth_failed"
 ISSUE_PROFILE_MISMATCH = "profile_mismatch"
+# The same problem once the integration knows which built-in profile fits: fixable.
+ISSUE_PROFILE_SUGGESTED = "profile_mismatch_suggested"
 
 
 def _issue_id(entry_id: str, kind: str) -> str:
@@ -34,16 +36,19 @@ def async_raise(
     kind: str,
     *,
     translation_placeholders: dict[str, str] | None = None,
+    is_fixable: bool = False,
+    data: dict[str, str | int | float | None] | None = None,
 ) -> None:
     """Create (or refresh) a repair issue for this config entry."""
     ir.async_create_issue(
         hass,
         DOMAIN,
         _issue_id(entry_id, kind),
-        is_fixable=False,
+        is_fixable=is_fixable,
         severity=ir.IssueSeverity.WARNING,
         translation_key=kind,
         translation_placeholders=translation_placeholders,
+        data=data,
     )
 
 
@@ -137,12 +142,46 @@ class TidyEntitiesFlow(RepairsFlow):
         return self.async_show_form(step_id="confirm", data_schema=vol.Schema({}))
 
 
+class ApplyProfileFlow(RepairsFlow):
+    """Switches the charger to the built-in profile that fits its data points."""
+
+    def __init__(self, entry_id: str, profile: str, current: str) -> None:
+        self._entry_id = entry_id
+        self._profile = profile
+        self._current = current
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        if user_input is not None:
+            entry = self.hass.config_entries.async_get_entry(self._entry_id)
+            if entry is not None:
+                # The options carry the profile; changing them reloads the entry.
+                self.hass.config_entries.async_update_entry(
+                    entry, options={**entry.options, CONF_CHARGER_PROFILE: self._profile}
+                )
+            return self.async_create_entry(title="", data={"profile": self._profile})
+
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({}),
+            description_placeholders={"profile": self._profile, "current": self._current},
+        )
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant,
     issue_id: str,
     data: dict[str, Any] | None,
 ) -> RepairsFlow:
     """Home Assistant entry point for a fixable issue."""
+    if issue_id.startswith(ISSUE_PROFILE_SUGGESTED) and data:
+        return ApplyProfileFlow(
+            entry_id=str(data["entry_id"]),
+            profile=str(data["profile"]),
+            current=str(data.get("current", "")),
+        )
     if issue_id.startswith(ISSUE_TIDY_ENTITIES) and data:
         return TidyEntitiesFlow(entry_id=str(data["entry_id"]))
     return ConfirmRepairFlow()

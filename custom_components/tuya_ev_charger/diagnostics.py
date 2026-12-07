@@ -23,6 +23,7 @@ from .const import (
     CONF_SURPLUS_FORECAST_SENSOR_ENTITY_ID,
     CONF_SURPLUS_SENSOR_ENTITY_ID,
 )
+from .profile_assistant import build_report
 
 # Diagnostics are routinely attached to public GitHub issues, so everything that
 # identifies or grants access to the charger or the user's Tuya account must be
@@ -116,6 +117,9 @@ async def async_get_config_entry_diagnostics(
         "connection": connection,
         "coordinator_data": coordinator_data,
         "raw_dps": raw_dps,
+        # What the profile assistant makes of that read: the profile that fits and
+        # a proposed mapping for an unfamiliar layout.
+        "profile_assistant": build_report(raw_dps) if raw_dps else None,
         "configured_surplus_sensors": sensors,
     }
     return async_redact_data(payload, TO_REDACT)

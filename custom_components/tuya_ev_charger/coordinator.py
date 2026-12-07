@@ -16,6 +16,7 @@ from .charge_planner import parse_windows
 from .charger_metrics import EVMetrics
 from .cloud import TuyaCloudError, async_fetch_local_key
 from .const import (
+    CHARGER_PROFILE_AFYEEV_V1,
     CHARGER_PROFILE_QCCDZ_V1,
     CONF_CHARGER_PROFILE,
     CONF_CLOUD_API_KEY,
@@ -43,9 +44,11 @@ from .const import (
 from .discovery import async_scan_devices_by_id
 from .option_values import option_bool, option_float, option_text
 from .polling import poll_interval_s
+from .profile_assistant import match_builtin_profile
 from .repairs import (
     ISSUE_CONNECTION_REFUSED,
     ISSUE_PROFILE_MISMATCH,
+    ISSUE_PROFILE_SUGGESTED,
     async_clear,
     async_raise,
     async_sync_session_anomalies,
@@ -160,6 +163,7 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         # the selected profile maps none of what it says.
         self._unmapped_polls = 0
         self._profile_mismatch_raised = False
+        self._profile_fix_checked = False
 
     async def _async_update_data(self) -> EVMetrics:
         if self._release_until is not None:
@@ -438,6 +442,9 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             if self._profile_mismatch_raised:
                 self._profile_mismatch_raised = False
                 async_clear(self.hass, self.entry.entry_id, ISSUE_PROFILE_MISMATCH)
+                if self._profile_fix_checked:
+                    async_clear(self.hass, self.entry.entry_id, ISSUE_PROFILE_SUGGESTED)
+                self._profile_fix_checked = False
             return
         self._unmapped_polls += 1
         if self._unmapped_polls < PROFILE_MISMATCH_POLLS or self._profile_mismatch_raised:
@@ -457,6 +464,32 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             translation_placeholders={"profile": profile},
         )
 
+    async def _async_offer_profile_fix(self) -> None:
+        """Turn the mismatch notice into a one-click fix when a profile fits.
+
+        Read once per notice, not on every poll: the raw read competes with the
+        regular one for the charger's single connection.
+        """
+        self._profile_fix_checked = True
+        try:
+            dps = await self.client.async_get_raw_dps()
+        except Exception:  # the notice already stands without a fix
+            LOGGER.debug("Raw DP read for the profile fix failed.", exc_info=True)
+            return
+        suggested = match_builtin_profile(dps) if dps else None
+        current = self.client.dp_profile
+        if suggested is None or suggested == current:
+            return
+        async_clear(self.hass, self.entry.entry_id, ISSUE_PROFILE_MISMATCH)
+        async_raise(
+            self.hass,
+            self.entry.entry_id,
+            ISSUE_PROFILE_SUGGESTED,
+            translation_placeholders={"profile": current, "suggested": suggested},
+            is_fixable=True,
+            data={"entry_id": self.entry.entry_id, "profile": suggested, "current": current},
+        )
+
     async def _async_on_metrics(self, metrics: EVMetrics) -> None:
         """Bookkeeping that follows a successful poll.
 
@@ -464,6 +497,8 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         a reason to report the charger as unreachable.
         """
         self._async_check_profile_match(metrics)
+        if self._profile_mismatch_raised and not self._profile_fix_checked:
+            await self._async_offer_profile_fix()
         # Read before metering: a counter that dropped clears the meter, and the
         # restored meter is the only trace of a session cut by a restart (#106).
         resumed_mid_session = not self._session_log_primed and self.session_meter.energy_kwh > 0
@@ -534,7 +569,7 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             CONF_CHARGER_PROFILE,
             self.entry.data.get(CONF_CHARGER_PROFILE, DEFAULT_CHARGER_PROFILE),
         )
-        return profile == CHARGER_PROFILE_QCCDZ_V1
+        return profile in (CHARGER_PROFILE_QCCDZ_V1, CHARGER_PROFILE_AFYEEV_V1)
 
     def _async_fire_session_ended(self, record: SessionRecord) -> None:
         """Announce a logged session, with its result, for automations.

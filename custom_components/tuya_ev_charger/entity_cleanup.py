@@ -96,6 +96,8 @@ def unavailable_capability_keys(metrics: EVMetrics) -> set[str]:
         keys.add("plug_in_action")
     if metrics.nfc_enabled is None:
         keys.add("nfc_enabled")
+    if metrics.total_energy_kwh is None:
+        keys.add("energy_total")
 
     return keys
 

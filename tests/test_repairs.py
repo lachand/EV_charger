@@ -154,3 +154,65 @@ def test_the_tidy_flow_shows_a_confirmation_before_doing_anything():
 
     assert result["type"] == "form"
     assert result["step_id"] == "confirm"
+
+
+def test_the_profile_flow_is_offered_for_its_own_issue_with_its_data():
+    from tuya_ev_charger.repairs import (
+        ISSUE_PROFILE_SUGGESTED,
+        ApplyProfileFlow,
+        async_create_fix_flow,
+    )
+
+    flow = asyncio.run(
+        async_create_fix_flow(
+            None,
+            f"{ISSUE_PROFILE_SUGGESTED}_e1",
+            {"entry_id": "e1", "profile": "qccdz_v1", "current": "depow_v2"},
+        )
+    )
+
+    assert isinstance(flow, ApplyProfileFlow)
+
+
+def test_accepting_the_profile_flow_stores_the_suggested_profile_in_the_options():
+    from types import SimpleNamespace
+
+    from tuya_ev_charger.repairs import ApplyProfileFlow
+
+    entry = SimpleNamespace(options={"scan_interval": 30})
+    updates = []
+    flow = ApplyProfileFlow(entry_id="e1", profile="qccdz_v1", current="depow_v2")
+    flow.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(
+            async_get_entry=lambda entry_id: entry if entry_id == "e1" else None,
+            async_update_entry=lambda target, options: updates.append((target, options)),
+        )
+    )
+    flow.async_create_entry = lambda title, data: {"data": data}
+
+    result = asyncio.run(flow.async_step_confirm({}))
+
+    assert updates == [(entry, {"scan_interval": 30, "charger_profile": "qccdz_v1"})]
+    assert result["data"] == {"profile": "qccdz_v1"}
+
+
+def test_the_profile_flow_asks_before_changing_anything():
+    from types import SimpleNamespace
+
+    from tuya_ev_charger.repairs import ApplyProfileFlow
+
+    updates = []
+    flow = ApplyProfileFlow(entry_id="e1", profile="qccdz_v1", current="depow_v2")
+    flow.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(
+            async_get_entry=lambda entry_id: None,
+            async_update_entry=lambda *a, **k: updates.append(a),
+        )
+    )
+    flow.async_show_form = lambda **kw: {"type": "form", **kw}
+
+    result = asyncio.run(flow.async_step_confirm())
+
+    assert result["type"] == "form"
+    assert result["description_placeholders"] == {"profile": "qccdz_v1", "current": "depow_v2"}
+    assert updates == []

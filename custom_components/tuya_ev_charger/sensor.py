@@ -183,6 +183,18 @@ SENSOR_DESCRIPTIONS: tuple[TuyaEVChargerSensorDescription, ...] = (
         value_fn=lambda data: data.session_energy_kwh,
     ),
     TuyaEVChargerSensorDescription(
+        key="energy_total",
+        translation_key="energy_total",
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        # A lifetime meter that never resets, which is what the Energy dashboard
+        # prefers over the session counter when the charger has one. It can miss a
+        # reset of the session counter; this one cannot.
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        device_class=SensorDeviceClass.ENERGY,
+        suggested_display_precision=2,
+        value_fn=lambda data: data.total_energy_kwh,
+    ),
+    TuyaEVChargerSensorDescription(
         key="session_duration",
         translation_key="session_duration",
         native_unit_of_measurement=UnitOfTime.SECONDS,

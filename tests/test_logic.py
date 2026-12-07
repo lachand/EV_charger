@@ -179,5 +179,6 @@ def test_unavailable_capabilities_are_detected():
         phases={p: PhaseMetrics(235.0, 16.0, 3.76, 3.7) for p in ("L1", "L2", "L3")},
         plug_in_action="charge",
         nfc_enabled=True,
+        total_energy_kwh=10.0,
     )
     assert unavailable_capability_keys(three_phase) == set()
