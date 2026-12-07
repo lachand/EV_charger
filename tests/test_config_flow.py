@@ -220,9 +220,10 @@ def test_an_unexpected_failure_is_reported_as_unknown_not_raised(monkeypatch):
 
 
 class _Client:
-    def __init__(self, *, metrics, fault=None, **_kw):
+    def __init__(self, *, metrics, fault=None, raw_dps=None, **_kw):
         self._metrics = metrics
         self._fault = fault
+        self._raw_dps = raw_dps
 
     async def async_connect(self):
         pass
@@ -233,12 +234,19 @@ class _Client:
     async def async_classify_fault(self):
         return self._fault
 
+    async def async_get_raw_dps(self):
+        if isinstance(self._raw_dps, Exception):
+            raise self._raw_dps
+        return self._raw_dps
 
-def _patch_client(monkeypatch, *, metrics, fault=None):
+
+def _patch_client(monkeypatch, *, metrics, fault=None, raw_dps=None):
     from tuya_ev_charger import config_flow as cf
 
     monkeypatch.setattr(
-        cf, "TuyaEVChargerClient", lambda **kw: _Client(metrics=metrics, fault=fault, **kw)
+        cf,
+        "TuyaEVChargerClient",
+        lambda **kw: _Client(metrics=metrics, fault=fault, raw_dps=raw_dps, **kw),
     )
     return cf
 
@@ -250,6 +258,59 @@ def test_a_successful_read_yields_the_title_without_an_ip(monkeypatch):
 
     assert info == {"title": cf.DEFAULT_NAME}
     assert "192.168" not in info["title"]
+
+
+QCCDZ_RAW = {"4": 16, "13": "controlpi_12v", "18": True, "38": "charger_free"}
+
+
+def test_a_charger_of_another_family_gets_its_own_profile_when_the_form_was_left_default(
+    monkeypatch,
+):
+    cf = _patch_client(monkeypatch, metrics=object(), raw_dps=QCCDZ_RAW)
+
+    info = asyncio.run(
+        cf._async_validate_input(None, {**CREDENTIALS, "charger_profile": "depow_v2"})
+    )
+
+    assert info["charger_profile"] == "qccdz_v1"
+
+
+def test_a_profile_picked_on_purpose_is_not_overridden(monkeypatch):
+    cf = _patch_client(monkeypatch, metrics=object(), raw_dps=QCCDZ_RAW)
+
+    info = asyncio.run(
+        cf._async_validate_input(None, {**CREDENTIALS, "charger_profile": "feyree_v1"})
+    )
+
+    assert "charger_profile" not in info
+
+
+@pytest.mark.parametrize("raw", [None, RuntimeError("boom"), {"1": True}])
+def test_an_unreadable_or_unrecognised_raw_read_keeps_the_selected_profile(monkeypatch, raw):
+    cf = _patch_client(monkeypatch, metrics=object(), raw_dps=raw)
+
+    info = asyncio.run(
+        cf._async_validate_input(None, {**CREDENTIALS, "charger_profile": "depow_v2"})
+    )
+
+    assert info == {"title": cf.DEFAULT_NAME}
+
+
+def test_the_detected_profile_is_stored_in_the_new_entry(monkeypatch):
+    from tuya_ev_charger import config_flow as cf
+
+    async def _validate(_hass, _data):
+        return {"title": "Tuya EV Charger Local", "charger_profile": "qccdz_v1"}
+
+    monkeypatch.setattr(cf, "_async_validate_input", _validate)
+    flow = _flow(monkeypatch)
+
+    result = asyncio.run(
+        flow.async_step_credentials({**CREDENTIALS, "charger_profile": "depow_v2"})
+    )
+
+    assert result["type"] == "create_entry"
+    assert result["data"]["charger_profile"] == "qccdz_v1"
 
 
 @pytest.mark.parametrize(

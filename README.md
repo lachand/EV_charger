@@ -734,10 +734,19 @@ Before this, using the phone app meant disabling the whole integration.
 
 ### `profile_assistant`
 
-Dumps what the charger actually reports and suggests a DP profile. Set
-`apply: true` to apply the suggestion. The report is posted as a persistent
-notification and fired on the event bus as `tuya_ev_charger_profile_assistant` —
-**attach it when opening an issue about an unsupported model.**
+Dumps what the charger actually reports, suggests a DP profile and, for a layout
+no built-in profile fits, says what it could propose. Set `apply: true` to apply
+the suggestion. The report is posted as a persistent notification and fired on the
+event bus as `tuya_ev_charger_profile_assistant` — **attach it when opening an
+issue about an unsupported model.**
+
+The `proposed_mapping` part of the report is one of three things:
+
+| `kind` | Meaning |
+|---|---|
+| `builtin` | A built-in profile fits: nothing to map |
+| `custom_json` | The charger uses the DP 102-style layout with other DP numbers. `charger_profile_json` holds a **draft** to paste into the `charger_profile_json` option (profile `custom_json`). A role with zero or several candidate DPs is left out (`missing_roles`) and keeps the `depow_v2` number. Check it against the app before relying on it |
+| `draft_only` | Plain scalar DPs that no built-in decoder reads. A custom mapping cannot help here: it renames DPs but does not change how their values are decoded. Only the DPs that look like the status, the setpoint and the on/off flag are listed, as evidence for a new profile |
 
 ```yaml
 action: tuya_ev_charger.profile_assistant
@@ -1022,36 +1031,71 @@ them, to one every 30 min. Try it while you can watch the car before relying on 
 
 ## Compatibility
 
-Confirmed working:
+Search this page (Ctrl+F) for your charger's name, its model code (`deM2E11B075A`),
+its Tuya product id or its firmware: they are written out in the table below.
 
-- dé Portable EV Charger 3.5 kW (single-phase) — reference device
-- dé Mobile Wallbox 11 kW, 3-phase (CEE 16 A) — L1/L2/L3 exposed
-- Other Tuya chargers using protocol 3.3 / 3.4 / 3.5 with the same DP layout
-- dé Portable EV Charger 3.5 / 3.7 kW on firmware 1.1.25+ (Tuya category
-  `qccdz`, no DP 102) — pick the **`qccdz_v1`** profile (#46). Power, current,
-  voltage, session energy, status, temperature, faults, on/off, setpoint and
-  the plug-in action (DP 36, auto-start) are supported; the schedule and NFC are
-  not mapped yet
-- dé Portable EV Charger 11 kW, 3-phase, firmware 2.1.27-EU (`deM2E11B075A`, same
-  `qccdz` layout, product id `c8kwhktwaulxfb9c`) — pick **`qccdz_v1`**, not the
-  default `depow_v2` (#115). This layout reports one phase's voltage and current
-  (DP 49/50) but the whole charger's power (DP 48): when DP 48 matches three times
-  L1's power, the total power is DP 48's and L2/L3 mirror L1 (assumed balanced,
-  the firmware does not report them). Set **Installation phases** to 3. If the
-  charger answers but nothing is decoded, a repair notice points at the profile
-  assistant
-- dé EV Charger Wallbox 7.4 kW V2 (`deWB07B07BAU`, single-phase, firmware 7.x) —
-  start/stop and current setpoint work, but the Wi-Fi module only refreshes the
-  metrics DP (102) about every **10 minutes** unless the Tuya app is open
-  (#35; confirmed with the vendor as a Tuya platform log-quota limit, not
-  fixable in the integration's polling). The charger's own screen is live. For
-  live power/current/voltage — and for surplus regulation, which needs them —
-  point the grid/EV power sensor at an external meter (Shelly Pro EM, ESP32,
-  ...) instead of the charger's own readings
+| Status | Meaning |
+|---|---|
+| ✅ **Full** | Confirmed on a real charger: control, live readings and session data work |
+| 🟡 **Partial** | Works, with a limit listed in the *Limits* column |
+| 🧪 **Reported** | A user reports it works, or a fix is shipped, and the result is not confirmed yet |
+| ❌ **Not supported** | No profile yet. It needs a DP capture, see [below](#a-charger-that-is-not-listed) |
 
-If your charger reports a different DP layout, use `charger_profile_json` to
-supply a custom mapping, and please open an issue with a DP dump taken **while
-charging** so it can be supported natively.
+### Supported chargers
+
+| Charger | Tuya reference | Firmware | Profile | Status | Works | Limits | Refs |
+|---|---|---|---|---|---|---|---|
+| dé Portable EV Charger 3.5 kW, single-phase (`de-portable-ev-charger-3-5kw-v2`) | DP 102 JSON blob | — | `depow_v2` | ✅ Full | Everything: start/stop, setpoint, power, current, voltage, energy, schedule, NFC | — | reference device |
+| dé Mobile Wallbox 11 kW, 3-phase (CEE 16 A) | DP 102 JSON blob | — | `depow_v2` | ✅ Full | As above, with L1/L2/L3 | — | |
+| Other Tuya chargers with the same DP layout | protocol 3.3 / 3.4 / 3.5, DP 101–189 | — | `depow_v2` or `generic_v1` | 🧪 Reported | Same as above | Not tested model by model | |
+| dé Portable EV Charger 3.5 / 3.7 kW | category `qccdz`, no DP 102 | 1.1.25+ | `qccdz_v1` | 🟡 Partial | Power, current, voltage, session energy, status, temperature, faults, on/off, setpoint, plug-in action (DP 36) | Schedule and NFC are not mapped | #46 |
+| dé Portable EV Charger 11 kW, 3-phase (`deM2E11B075A`) | `qccdz`, product id `c8kwhktwaulxfb9c` | 2.1.27-EU | `qccdz_v1` | 🧪 Reported | Same as the line above, plus total power | The charger reports one phase's voltage and current only: L2/L3 mirror L1 (balanced load assumed). Set *Installation phases* to 3. Pick `qccdz_v1`, not the default `depow_v2` | #115, #45 |
+| dé Portable EV Charger 11 kW, 3-phase | `qccdz` | 2.1.26-E | `qccdz_v1` | 🧪 Reported | Same as the line above | Same limit | #45 |
+| dé EV Charger Wallbox 7.4 kW V2 (`deWB07B07BAU`, single-phase) | DP 102 JSON blob | 7.x | `depow_v2` | 🟡 Partial | Start/stop, current setpoint | The Wi-Fi module refreshes DP 102 only about every **10 minutes** unless the Tuya app is open (a Tuya platform log quota, confirmed with the vendor; the charger's own screen is live). Use an external meter (Shelly Pro EM, ESP32, ...) as the grid/EV power sensor | #35 |
+| Feyree portable charger, 3-phase (`ebdm8ax35pgodi2s`) | `qccdz`, product id `ebdm8ax35pgodi2s` | — | `feyree_v1` | 🧪 Reported | Per-phase voltage and current, power (V × A), energy, temperature, setpoint, start/stop, faults | Schedule and NFC are not mapped | #98 |
+| depow_v2 charger, firmware 2.9.3 | DP 102 JSON blob | 2.9.3 | `depow_v2` | 🧪 Reported | Setpoint changes reach the charger | Readings look stale while the charger sleeps (the module may serve cached values); under investigation, not confirmed | #118 |
+
+### Not supported yet
+
+| Charger | Tuya reference | What is known | What is needed | Refs |
+|---|---|---|---|---|
+| AFYEEV single-phase charger | firmware 2.0.0, DP 3 / 4 / 9 / 18 | Status (DP 3) and session energy (DP 25) look decodable | Power scale and start/stop DP are not confirmed | #110 |
+| WityPower 7.4 kW | `qccdz`, firmware V2.12.0 | Same family as `qccdz_v1`, power reported in watts on another DP | A capture taken while charging | #95 |
+| Lectron Wi-Fi EV Charger | Tuya 3.5 | The local key is held by the vendor's own app | A Smart Life / Tuya account that owns the device | #91 |
+
+### What each profile reads
+
+| | `depow_v2` / `generic_v1` | `qccdz_v1` | `feyree_v1` |
+|---|---|---|---|
+| Start / stop, current setpoint | ✅ | ✅ | ✅ |
+| Power, current, voltage | ✅ | ✅ | ✅ (power derived from V × A) |
+| Per-phase values (L1/L2/L3) | ✅ | one phase measured (L2/L3 mirror L1 when the total power matches three phases) | ✅ |
+| Session energy | ✅ | ✅ | ✅ |
+| Temperature, faults | ✅ | ✅ | ✅ |
+| Schedule, NFC | ✅ | ❌ | ❌ |
+
+### How the profile is chosen
+
+- **When you add a charger**, the integration reads its data points once. If the
+  *Charger profile* field was left on the default (`depow_v2`) and the DPs plainly
+  belong to another built-in layout (`qccdz_v1`, `feyree_v1`), that profile is used,
+  and the choice is logged. A profile you picked yourself is never overridden, and a
+  charger that matches nothing known keeps the one you selected.
+- **Afterwards**, if the charger answers but nothing is decoded for a few minutes,
+  a repair notice points at the profile assistant.
+- **A charger added before this existed** keeps the profile it was set up with:
+  run the [profile assistant](#profile_assistant), or change it under *Configure*.
+
+### A charger that is not listed
+
+Run the [profile assistant](#profile_assistant): it suggests a built-in profile and,
+when the layout is a renumbered DP 102 one, a draft `charger_profile_json`. Otherwise
+supply a custom mapping yourself with `charger_profile_json`. To get the charger
+supported natively, open a
+[device report](https://github.com/lachand/EV_charger/issues/new?template=device_report.yml)
+with a DP dump taken **while charging**, made with
+[`tools/capture_dps.py`](tools/capture_dps.py) (the local key is never printed or
+written). The table above is updated from those reports.
 
 ## HACS compatibility
 
