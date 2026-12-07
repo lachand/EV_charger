@@ -334,6 +334,9 @@
       "energy_session": {
         "name": "Session energy"
       },
+      "energy_total": {
+        "name": "Total energy"
+      },
       "session_duration": {
         "name": "Session duration"
       },

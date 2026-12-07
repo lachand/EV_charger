@@ -498,17 +498,23 @@ NFC tag, or anything else that identifies the car.
 
 Add `sensor.energy_session` as a device consumption source.
 
-These chargers expose **no lifetime meter** — only a per-session counter that
+Most of these chargers expose **no lifetime meter** — only a per-session counter that
 resets. The sensor is therefore published as `total_increasing`, which is exactly
 the contract for a resetting meter: Home Assistant treats each reset as a new
 cycle and accumulates a correct running total.
+
+A charger that does report a lifetime counter (the AFYEEV, `afyeev_v1`) also gets
+`sensor.energy_total`, which never resets and is the better source for the dashboard:
+the session counter of that charger only moves when a session ends, so a reset that
+Home Assistant misses costs a session, while the lifetime counter cannot. On the other
+chargers that sensor is created disabled.
 
 ---
 
 ## Exposed entities
 
 **Sensors** — `status` (see below), `voltage_l1`, `current_l1`, `power_l1`, and on
-3-phase models the matching `*_l2` / `*_l3`; `power_total`; `energy_session`,
+3-phase models the matching `*_l2` / `*_l3`; `power_total`; `energy_session`, `energy_total` (chargers with a lifetime counter),
 `session_duration`; `last_session_energy`, `last_session_duration`;
 `temperature`, `work_state`, `work_state_debug`, `downcounter`, `selftest`,
 `alarm`, `adjust_current_options`, `product_variant`; surplus diagnostics
@@ -610,11 +616,11 @@ charging, instead of holding the last value.
 | Option | Purpose |
 |---|---|
 | `scan_interval` | Polling interval, seconds |
-| `charger_profile` / `charger_profile_json` | DP mapping; custom JSON overrides, validated on save |
+| `charger_profile` / `charger_profile_json` | DP mapping (`depow_v2`, `generic_v1`, `qccdz_v1`, `feyree_v1`, `afyeev_v1`, or `custom_json`); the custom JSON overrides, validated on save. A wrong profile raises a repair notice that offers the matching one |
 | `continuous_current` | 1 A steps (default **on**) |
 | `stop_resending_unanswered_start` | Experimental, off by default (#105): stop re-sending the start command after 90 s to a car that does not answer; the decision reason reads `vehicle_not_responding` |
 | `charging_evidence_from_energy` | Experimental, off by default (#107): on `depow_v2` / `generic_v1`, treat a charger that reports "not charging" as charging while its session energy keeps rising (seen after a reboot). A charge that ends in the same state can read as charging for up to 10 minutes. Needs a reload |
-| `max_charge_current_a` / `min_charge_current_a` | Your circuit's rating; `0` uses the charger's. On the `qccdz_v1` profile the charger reports no limit of its own, so `0` means 16 A and a higher value (up to 32) raises it for a 32 A unit |
+| `max_charge_current_a` / `min_charge_current_a` | Your circuit's rating; `0` uses the charger's. On the `qccdz_v1` and `afyeev_v1` profiles the charger reports no limit of its own, so `0` means 16 A and a higher value (up to 32) raises it for a 32 A unit |
 | `installation_phases` | `1` or `3`; scales every watts-to-amps conversion (surplus target, both protection caps) |
 | `max_inverter_power_w` / `total_load_sensor_entity_id` | Cap total load under a hybrid inverter's rating; `0` disables |
 | `cap_only_regulation` | With surplus mode off, climb back to the highest current the protection caps allow and restart after a no-headroom stop (default off) |

@@ -334,6 +334,9 @@
       "energy_session": {
         "name": "Energie relace"
       },
+      "energy_total": {
+        "name": "Celkov\u00e1 energie"
+      },
       "session_duration": {
         "name": "D\u00e9lka relace"
       },

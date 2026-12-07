@@ -145,6 +145,8 @@ class EVMetrics:
     schedule_enabled: bool
     schedule_start: str | None
     schedule_end: str | None
+    # The charger's lifetime energy counter, for chargers that report one (AFYEEV DP 1).
+    total_energy_kwh: float | None = None
 
 
 def decode_metrics(dps: dict[str, Any], dp: DPProfile) -> EVMetrics:
@@ -507,6 +509,7 @@ def decode_afyeev_metrics(
         schedule_enabled=False,
         schedule_start=None,
         schedule_end=None,
+        total_energy_kwh=afyeev_total_energy_kwh(dps),
     )
 
 

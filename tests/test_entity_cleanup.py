@@ -124,9 +124,12 @@ def test_existing_entity_options_are_preserved_when_marking(monkeypatch):
 # --- which capabilities a charger lacks -------------------------------------------
 
 
-def _metrics(*, phases=("L1",), plug_in="idle", nfc=True):
+def _metrics(*, phases=("L1",), plug_in="idle", nfc=True, total_energy=1.0):
     return types.SimpleNamespace(
-        phases={name: object() for name in phases}, plug_in_action=plug_in, nfc_enabled=nfc
+        phases={name: object() for name in phases},
+        plug_in_action=plug_in,
+        nfc_enabled=nfc,
+        total_energy_kwh=total_energy,
     )
 
 
@@ -157,6 +160,14 @@ def test_features_the_firmware_never_reports_are_listed():
     keys = unavailable_capability_keys(_metrics(phases=("L1", "L2", "L3"), plug_in=None, nfc=None))
 
     assert keys == {"plug_in_action", "nfc_enabled"}
+
+
+def test_a_charger_without_a_lifetime_energy_counter_lacks_the_total_energy_sensor():
+    from tuya_ev_charger.entity_cleanup import unavailable_capability_keys
+
+    keys = unavailable_capability_keys(_metrics(phases=("L1", "L2", "L3"), total_energy=None))
+
+    assert keys == {"energy_total"}
 
 
 def test_no_reading_yet_means_nothing_is_concluded():

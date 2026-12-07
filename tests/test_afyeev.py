@@ -80,6 +80,18 @@ def test_a_charging_read_is_decoded():
     assert m.voltage_l1 == 0.0
 
 
+def test_the_lifetime_energy_counter_is_read_in_kwh():
+    assert _decode(CHARGING).total_energy_kwh == pytest.approx(39.10)
+    assert _decode(STOPPED).total_energy_kwh == pytest.approx(39.28)
+    assert _decode({k: v for k, v in CHARGING.items() if k != "1"}).total_energy_kwh is None
+
+
+def test_the_lifetime_energy_survives_the_session_tracker():
+    metrics = _run([(CHARGING, 15), (STOPPED, 15), (UNPLUGGED, 15)])
+
+    assert [m.total_energy_kwh for m in metrics] == pytest.approx([39.10, 39.28, 39.28])
+
+
 def test_the_power_follows_the_setpoint_in_whole_kw():
     assert _decode(CHARGING_AT_10A).total_power == pytest.approx(2.0)
 

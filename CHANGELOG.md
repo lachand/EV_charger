@@ -17,6 +17,10 @@ published normally** and HACS offers them without enabling beta versions.
   draft `charger_profile_json` for a renumbered DP 102 layout, or, for scalar DPs no
   decoder reads, the DPs that look like the status, setpoint and on/off flag, as
   evidence for a device report. Nothing is applied automatically.
+- **A total energy sensor for chargers with a lifetime counter.** `sensor.energy_total`
+  (kWh, `total_increasing`) reads the AFYEEV's DP 1, which never resets: the better
+  source for the Energy dashboard, since that charger's session counter only moves when
+  a session ends. Created disabled on chargers that report no lifetime counter.
 - **The profile assistant recognises a working `depow_v2` charger whose status read has
   no DP 140.** That DP is write-only on some firmwares (seen on 2.9.3, #118), and the
   assistant used to answer `generic_v1` for them.
