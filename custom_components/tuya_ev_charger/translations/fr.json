@@ -500,11 +500,10 @@
         "step": {
           "confirm": {
             "title": "Utiliser le profil suggere",
-            "description": "Passer cette borne du profil `{current}` au profil `{profile}` ? C'est le profil integre dont la borne rapporte les points de donnees. Vous pourrez le rechanger dans **Profil de la borne / mapping DP** dans les options de l'integration."
+            "description": "La borne repond, mais aucun de ses points de donnees ne correspond au profil `{current}` : toutes les entites restent inconnues. Passer cette borne du profil `{current}` au profil `{profile}` ? C'est le profil integre dont la borne rapporte les points de donnees. Vous pourrez le rechanger dans **Profil de la borne / mapping DP** dans les options de l'integration."
           }
         }
-      },
-      "description": "La borne repond, mais aucun de ses points de donnees ne correspond au profil `{profile}` : toutes les entites restent inconnues. Ses points de donnees correspondent au profil `{suggested}`."
+      }
     }
   },
   "services": {

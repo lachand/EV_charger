@@ -500,11 +500,10 @@
         "step": {
           "confirm": {
             "title": "Pou\u017e\u00edt navrhovan\u00fd profil",
-            "description": "P\u0159epnout tuto nab\u00edje\u010dku z profilu `{current}` na profil `{profile}`? Je to vestav\u011bn\u00fd profil, jeho\u017e datov\u00e9 body nab\u00edje\u010dka hl\u00e1s\u00ed. M\u016f\u017eete jej zm\u011bnit zp\u011bt v **Profil nab\u00edje\u010dky / mapov\u00e1n\u00ed DP** v mo\u017enostech integrace."
+            "description": "Nab\u00edje\u010dka odpov\u00edd\u00e1, ale \u017e\u00e1dn\u00fd z jej\u00edch datov\u00fdch bod\u016f neodpov\u00edd\u00e1 profilu `{current}`, tak\u017ee v\u0161echny entity z\u016fst\u00e1vaj\u00ed nezn\u00e1m\u00e9. P\u0159epnout tuto nab\u00edje\u010dku z profilu `{current}` na profil `{profile}`? Je to vestav\u011bn\u00fd profil, jeho\u017e datov\u00e9 body nab\u00edje\u010dka hl\u00e1s\u00ed. M\u016f\u017eete jej zm\u011bnit zp\u011bt v **Profil nab\u00edje\u010dky / mapov\u00e1n\u00ed DP** v mo\u017enostech integrace."
           }
         }
-      },
-      "description": "Nab\u00edje\u010dka odpov\u00edd\u00e1, ale \u017e\u00e1dn\u00fd z jej\u00edch datov\u00fdch bod\u016f neodpov\u00edd\u00e1 profilu `{profile}`, tak\u017ee v\u0161echny entity z\u016fst\u00e1vaj\u00ed nezn\u00e1m\u00e9. Jej\u00ed datov\u00e9 body odpov\u00eddaj\u00ed profilu `{suggested}`."
+      }
     }
   },
   "services": {

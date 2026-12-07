@@ -1204,3 +1204,12 @@ def test_the_start_command_is_not_re_sent_forever_to_a_car_that_never_answers(mo
     starts = h.writes.count(("enabled", True))
     assert starts == FIXED_START_ANSWER_TIMEOUT_S // 10
     assert reasons[-1] == "vehicle_not_responding"
+
+
+def test_a_fixable_issue_has_a_fix_flow_and_no_description():
+    """Hassfest rejects an issue that carries both: the text of a fixable issue lives in
+    its fix flow's steps. A test, because only the GitHub action knew until now."""
+    for name in ("strings.json", "translations/en.json", "translations/fr.json", "translations/cs.json"):
+        issues = json.loads((COMPONENT / name).read_text(encoding="utf-8"))["issues"]
+        for key, issue in issues.items():
+            assert not ("fix_flow" in issue and "description" in issue), f"{name}: {key}"

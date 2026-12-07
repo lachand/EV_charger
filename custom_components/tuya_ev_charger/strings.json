@@ -500,11 +500,10 @@
         "step": {
           "confirm": {
             "title": "Use the suggested profile",
-            "description": "Switch this charger from `{current}` to the `{profile}` profile? It is the built-in profile whose data points this charger reports. You can change it back under **Charger profile / DP mapping** in the integration's options."
+            "description": "The charger answers, but none of its data points match the `{current}` profile, so every entity stays unknown. Switch this charger from `{current}` to the `{profile}` profile? It is the built-in profile whose data points this charger reports. You can change it back under **Charger profile / DP mapping** in the integration's options."
           }
         }
-      },
-      "description": "The charger answers, but none of its data points match the `{profile}` profile, so every entity stays unknown. Its data points match the `{suggested}` profile."
+      }
     }
   },
   "services": {
