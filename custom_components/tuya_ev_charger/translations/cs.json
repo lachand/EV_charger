@@ -493,6 +493,18 @@
     "repeated_short_sessions": {
       "title": "N\u011bkolik nab\u00edjen\u00ed po sob\u011b skon\u010dilo brzy",
       "description": "Posledn\u00ed relace ka\u017ed\u00e1 dodala mnohem m\u00e9n\u011b energie ne\u017e obvykl\u00e9 nabit\u00ed tohoto auta, co\u017e m\u016f\u017ee ukazovat na odpad\u00e1vaj\u00edc\u00ed kabel nebo to, \u017ee auto samo relaci ukon\u010dilo. Pokud m\u011bly b\u00fdt nab\u00edjen\u00ed kr\u00e1tk\u00e1, lze ignorovat; jinak zkontrolujte usazen\u00ed kabelu. Upozorn\u011bn\u00ed se vyma\u017ee po zaznamen\u00e1n\u00ed pln\u00e9 relace."
+    },
+    "profile_mismatch_suggested": {
+      "title": "Nab\u00edje\u010dka odpov\u00edd\u00e1 jin\u00e9mu profilu",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Pou\u017e\u00edt navrhovan\u00fd profil",
+            "description": "P\u0159epnout tuto nab\u00edje\u010dku z profilu `{current}` na profil `{profile}`? Je to vestav\u011bn\u00fd profil, jeho\u017e datov\u00e9 body nab\u00edje\u010dka hl\u00e1s\u00ed. M\u016f\u017eete jej zm\u011bnit zp\u011bt v **Profil nab\u00edje\u010dky / mapov\u00e1n\u00ed DP** v mo\u017enostech integrace."
+          }
+        }
+      },
+      "description": "Nab\u00edje\u010dka odpov\u00edd\u00e1, ale \u017e\u00e1dn\u00fd z jej\u00edch datov\u00fdch bod\u016f neodpov\u00edd\u00e1 profilu `{profile}`, tak\u017ee v\u0161echny entity z\u016fst\u00e1vaj\u00ed nezn\u00e1m\u00e9. Jej\u00ed datov\u00e9 body odpov\u00eddaj\u00ed profilu `{suggested}`."
     }
   },
   "services": {

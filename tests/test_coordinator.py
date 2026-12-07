@@ -110,6 +110,7 @@ def _coordinator(monkeypatch, *, entry_data=None, options=None, client=None, dat
     coord.regulating = False
     coord._unmapped_polls = 0
     coord._profile_mismatch_raised = False
+    coord._profile_fix_checked = False
     coord.update_interval = timedelta(seconds=30)
     coord.last_discovery = None
     coord.new_local_key = None
@@ -1219,6 +1220,94 @@ def test_unmapped_polls_must_be_consecutive(monkeypatch):
         coord._async_check_profile_match(_metrics(status="idle"))
 
     assert coord.issues == []
+
+
+# --- the mismatch notice becomes a one-click fix when a profile fits ---------------
+
+QCCDZ_RAW = {"4": 16, "13": "controlpi_12v", "18": True, "38": "charger_free"}
+
+
+def _raw_client(coord, raw, profile="depow_v2"):
+    coord.client = types.SimpleNamespace(dp_profile=profile)
+
+    async def _raw():
+        if isinstance(raw, Exception):
+            raise raw
+        return raw
+
+    coord.client.async_get_raw_dps = _raw
+
+
+def test_a_raised_mismatch_is_offered_as_a_fix_when_another_profile_fits(monkeypatch):
+    from tuya_ev_charger.coordinator import PROFILE_MISMATCH_POLLS
+
+    coord = _coordinator(monkeypatch)
+    _raw_client(coord, QCCDZ_RAW)
+    _poll_unmapped(coord, PROFILE_MISMATCH_POLLS)
+    coord.issues.clear()
+
+    asyncio.run(coord._async_offer_profile_fix())
+
+    assert coord.issues[0] == ("clear", "profile_mismatch")
+    kind, name, kw = coord.issues[1]
+    assert (kind, name) == ("raise", "profile_mismatch_suggested")
+    assert kw["is_fixable"] is True
+    assert kw["data"]["profile"] == "qccdz_v1"
+    assert kw["data"]["current"] == "depow_v2"
+
+
+@pytest.mark.parametrize(
+    "raw", [None, {}, RuntimeError("boom"), {"1": True}, {**QCCDZ_RAW, "13": "x"}]
+)
+def test_no_fix_is_offered_when_nothing_fits_or_the_read_fails(monkeypatch, raw):
+    coord = _coordinator(monkeypatch)
+    _raw_client(coord, raw)
+
+    asyncio.run(coord._async_offer_profile_fix())
+
+    assert coord.issues == []
+
+
+def test_no_fix_is_offered_for_the_profile_already_selected(monkeypatch):
+    coord = _coordinator(monkeypatch)
+    _raw_client(coord, QCCDZ_RAW, profile="qccdz_v1")
+
+    asyncio.run(coord._async_offer_profile_fix())
+
+    assert coord.issues == []
+
+
+def test_a_poll_that_decodes_clears_the_fix_too(monkeypatch):
+    from tuya_ev_charger.coordinator import PROFILE_MISMATCH_POLLS
+
+    coord = _coordinator(monkeypatch)
+    _raw_client(coord, QCCDZ_RAW)
+    _poll_unmapped(coord, PROFILE_MISMATCH_POLLS)
+    asyncio.run(coord._async_offer_profile_fix())
+    coord.issues.clear()
+
+    coord._async_check_profile_match(_metrics(status="idle"))
+
+    assert coord.issues == [("clear", "profile_mismatch"), ("clear", "profile_mismatch_suggested")]
+
+
+def test_the_raw_read_for_the_fix_happens_once_per_notice(monkeypatch):
+    from tuya_ev_charger.coordinator import PROFILE_MISMATCH_POLLS
+
+    coord = _coordinator(monkeypatch)
+    reads = []
+
+    async def _raw():
+        reads.append(1)
+        return {"1": True}
+
+    coord.client = types.SimpleNamespace(dp_profile="depow_v2", async_get_raw_dps=_raw)
+    _poll_unmapped(coord, PROFILE_MISMATCH_POLLS)
+    for _ in range(3):
+        if coord._profile_mismatch_raised and not coord._profile_fix_checked:
+            asyncio.run(coord._async_offer_profile_fix())
+
+    assert len(reads) == 1
 
 
 # --- #106: a session that ended while Home Assistant was down --------------------

@@ -493,6 +493,18 @@
     "repeated_short_sessions": {
       "title": "Several charges in a row ended early",
       "description": "The last few sessions each delivered far less energy than this car's usual charge, which can point to a cable dropping the connection or the car stopping the session itself. If the charges were meant to be short, this can be ignored; otherwise check the cable seating. The notice clears once a full session is recorded."
+    },
+    "profile_mismatch_suggested": {
+      "title": "The charger matches another profile",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Use the suggested profile",
+            "description": "Switch this charger from `{current}` to the `{profile}` profile? It is the built-in profile whose data points this charger reports. You can change it back under **Charger profile / DP mapping** in the integration's options."
+          }
+        }
+      },
+      "description": "The charger answers, but none of its data points match the `{profile}` profile, so every entity stays unknown. Its data points match the `{suggested}` profile."
     }
   },
   "services": {
