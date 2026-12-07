@@ -321,3 +321,26 @@ def test_dp_109_still_wins_when_it_is_there():
     m = _decode({**FW_1_9_22_READ, "101": 300, "109": "PAUSE"})
 
     assert m.status == "paused"
+
+
+# --- a protection reported on DP 101 only (DEPOW's file, #113) -----------------------------
+
+
+def test_a_protection_code_on_dp_101_alone_is_an_alarm():
+    m = _decode({**FW_1_9_22_READ, "101": 400})
+
+    assert m.alarm == '{"v":400}'
+    assert m.status == "fault"
+
+
+def test_dp_104_still_wins_over_dp_101_for_the_alarm():
+    alarm = '{"t":"2026-12-01 09:00:32","v":400}'
+
+    m = _decode({**FW_1_9_22_READ, "101": 504, "104": alarm})
+
+    assert m.alarm == alarm
+
+
+def test_a_normal_state_has_no_alarm():
+    for code in (101, 200, 204, 300):
+        assert _decode({**FW_1_9_22_READ, "101": code}).alarm is None
