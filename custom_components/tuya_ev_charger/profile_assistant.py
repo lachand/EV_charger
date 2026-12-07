@@ -12,6 +12,10 @@ import json
 from typing import Any
 
 from .const import (
+    AFYEEV_DP_CURRENT_TARGET,
+    AFYEEV_DP_DO_CHARGE,
+    AFYEEV_DP_STATUS,
+    CHARGER_PROFILE_AFYEEV_V1,
     CHARGER_PROFILE_DEPOW_V2,
     CHARGER_PROFILE_FEYREE_V1,
     CHARGER_PROFILE_GENERIC_V1,
@@ -118,6 +122,18 @@ def match_builtin_profile(dps: dict[str, Any]) -> str | None:
         FEYREE_STATUS_MAP
     ):
         return CHARGER_PROFILE_FEYREE_V1
+    # AFYEEV: Tuya's standard work state on DP 3 (checked by value, the number alone
+    # is generic), the setpoint on DP 4 and the start/stop flag on DP 18 (#110). No
+    # DP 102 blob, and none of the qccdz DPs.
+    from .charger_metrics import AFYEEV_STATUS_MAP
+
+    known_afyeev = {AFYEEV_DP_STATUS, AFYEEV_DP_CURRENT_TARGET, AFYEEV_DP_DO_CHARGE}
+    if (
+        known_afyeev.issubset(present)
+        and DP_METRICS not in present
+        and str(dps[AFYEEV_DP_STATUS]).strip().lower() in AFYEEV_STATUS_MAP
+    ):
+        return CHARGER_PROFILE_AFYEEV_V1
     return None
 
 

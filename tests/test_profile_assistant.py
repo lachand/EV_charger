@@ -16,8 +16,9 @@ import pytest
 
 QCCDZ = {"4": 16, "13": "controlpi_12v", "18": True, "38": "charger_free"}
 BLOB = json.dumps({"L1": [2300, 0, 0], "L2": [2300, 0, 0], "L3": [2300, 0, 0]})
-# The AFYEEV capture of #110: standard work-state vocabulary on DP 3, setpoint on DP 4.
-AFYEEV = {"3": "charger_charging", "4": 16, "9": 3, "18": True, "25": 1125}
+# The same work-state vocabulary on DP 3 and setpoint on DP 4 as the AFYEEV (#110),
+# but no DP 18 switch and the power elsewhere: a layout no shipped profile reads.
+UNKNOWN_SCALAR = {"3": "charger_charging", "4": 16, "7": 3200, "14": "charge_now"}
 
 
 # A depow_v2 charger on firmware 2.9.3 (#118): a working one, whose status read has
@@ -118,14 +119,14 @@ def test_an_ambiguous_role_is_left_out_rather_than_guessed():
 def test_a_scalar_layout_no_decoder_reads_is_evidence_only():
     from tuya_ev_charger.profile_assistant import propose_mapping
 
-    proposal = propose_mapping(AFYEEV, _candidates(do_charge=["18"], current_target=["4"]))
+    proposal = propose_mapping(UNKNOWN_SCALAR, _candidates(current_target=["4"]))
 
     assert proposal["kind"] == "draft_only"
     assert "charger_profile_json" not in proposal
     assert proposal["guesses"] == {
         "status_text": ["3"],
         "current_setpoint": ["4"],
-        "on_off_flag": ["18"],
+        "on_off_flag": [],
     }
     assert "capture_dps.py" in proposal["note"]
 

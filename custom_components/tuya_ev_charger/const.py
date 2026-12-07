@@ -251,6 +251,9 @@ CHARGER_PROFILE_QCCDZ_V1 = "qccdz_v1"
 # Feyree portable chargers (Tuya category `qccdz`, product id ebdm8ax35pgodi2s):
 # scalar per-phase DPs in the 101-125 range instead of the DP 102 blob (#98).
 CHARGER_PROFILE_FEYREE_V1 = "feyree_v1"
+# AFYEEV single-phase chargers (firmware 2.0.0): Tuya's standard work-state
+# vocabulary on DP 3, scalar DPs in the 1-27 range, no DP 102 (#110).
+CHARGER_PROFILE_AFYEEV_V1 = "afyeev_v1"
 CHARGER_PROFILE_CUSTOM_JSON = "custom_json"
 CHARGER_PROFILES: tuple[str, ...] = (
     CHARGER_PROFILE_CUSTOM_JSON,
@@ -258,6 +261,7 @@ CHARGER_PROFILES: tuple[str, ...] = (
     CHARGER_PROFILE_GENERIC_V1,
     CHARGER_PROFILE_QCCDZ_V1,
     CHARGER_PROFILE_FEYREE_V1,
+    CHARGER_PROFILE_AFYEEV_V1,
 )
 
 SURPLUS_MODE_CLASSIC = "classic"
@@ -555,3 +559,18 @@ FEYREE_DP_SESSION_ENERGY = "112"  # 0.1 kWh
 FEYREE_DP_MAX_CURRENT_CFG = "113"  # string like "Max16A"
 FEYREE_DP_CURRENT_TARGET = "114"  # A
 FEYREE_DP_DO_CHARGE = "124"  # enum: OpenCharging / CloseCharging / WaitOperation
+
+# AFYEEV single-phase charger, firmware 2.0.0, from the capture taken while charging
+# in #110. Power is a whole number of kW (3 at 16 A, about 3.7 kW; 2 at 10 A),
+# DP 5 carries the same figure. No voltage and no current are reported. The
+# session energy (DP 25) and the lifetime energy (DP 1), both in 0.01 kWh, only
+# move when a session ends.
+AFYEEV_DP_ENERGY_TOTAL = "1"  # 0.01 kWh, never resets
+AFYEEV_DP_STATUS = "3"  # Tuya work_state: charger_free / charger_charging / ...
+AFYEEV_DP_CURRENT_TARGET = "4"  # A
+AFYEEV_DP_POWER = "9"  # whole kW
+AFYEEV_DP_FAULT = "10"  # fault bitmap, read with the qccdz labels
+AFYEEV_DP_DO_CHARGE = "18"  # bool: on starts, off stops
+AFYEEV_DP_FIRMWARE = "23"
+AFYEEV_DP_TEMPERATURE = "24"  # degrees C
+AFYEEV_DP_SESSION_ENERGY = "25"  # 0.01 kWh, of the session that just ended

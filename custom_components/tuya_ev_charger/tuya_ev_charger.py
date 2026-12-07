@@ -10,10 +10,12 @@ from typing import Any
 
 import tinytuya
 
+from .afyeev_session import AfyeevSessionTracker
 from .charger_metrics import (
     PLUG_IN_ACTION_MAP,
     QCCDZ_PLUG_IN_ACTION_OPTIONS,
     EVMetrics,
+    decode_afyeev_metrics,
     decode_feyree_metrics,
     decode_metrics,
     decode_qccdz_metrics,
@@ -22,6 +24,7 @@ from .charger_metrics import (
 from .charging_evidence import ChargingEvidence
 from .const import (
     ALLOWED_CURRENTS,
+    CHARGER_PROFILE_AFYEEV_V1,
     CHARGER_PROFILE_DEPOW_V2,
     CHARGER_PROFILE_FEYREE_V1,
     CHARGER_PROFILE_GENERIC_V1,
@@ -77,6 +80,7 @@ class TuyaEVChargerClient:
         # charger's own limit, so the user's setting stands in for it. 0 = default.
         self._max_current_a = max_current_a
         self._qccdz_session = QccdzSessionClock()
+        self._afyeev_session = AfyeevSessionTracker()
         self._charging_evidence = ChargingEvidence()
         # Opt-in (#107): off, the charger's own state is always believed.
         self._use_charging_evidence = charging_evidence
@@ -359,6 +363,11 @@ class TuyaEVChargerClient:
             return self._qccdz_session.apply(metrics, dps, time.time())
         if self._dp_profile == CHARGER_PROFILE_FEYREE_V1:
             return decode_feyree_metrics(dps, self._dp)
+        if self._dp_profile == CHARGER_PROFILE_AFYEEV_V1:
+            metrics = decode_afyeev_metrics(
+                dps, self._dp, self._max_current_a or QCCDZ_MAX_CURRENT_A
+            )
+            return self._afyeev_session.apply(metrics, dps, time.time())
         metrics = decode_metrics(dps, self._dp)
         # Only the built-in DP 102 layouts: qccdz and feyree have their own state
         # DPs, a custom mapping may point anywhere, no such case was seen on any

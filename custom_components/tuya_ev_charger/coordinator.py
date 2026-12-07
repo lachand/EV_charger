@@ -16,6 +16,7 @@ from .charge_planner import parse_windows
 from .charger_metrics import EVMetrics
 from .cloud import TuyaCloudError, async_fetch_local_key
 from .const import (
+    CHARGER_PROFILE_AFYEEV_V1,
     CHARGER_PROFILE_QCCDZ_V1,
     CONF_CHARGER_PROFILE,
     CONF_CLOUD_API_KEY,
@@ -568,7 +569,7 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             CONF_CHARGER_PROFILE,
             self.entry.data.get(CONF_CHARGER_PROFILE, DEFAULT_CHARGER_PROFILE),
         )
-        return profile == CHARGER_PROFILE_QCCDZ_V1
+        return profile in (CHARGER_PROFILE_QCCDZ_V1, CHARGER_PROFILE_AFYEEV_V1)
 
     def _async_fire_session_ended(self, record: SessionRecord) -> None:
         """Announce a logged session, with its result, for automations.
