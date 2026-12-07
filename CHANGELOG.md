@@ -7,6 +7,18 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## 2.29.0-beta5
+
+Pre-release: HACS offers it only with beta versions enabled.
+
+- **The car charge curve now learns every charge.** It was only fed while the solar
+  surplus controller had started the charge itself, so a charge started from the
+  switch, the charger's button or its schedule taught it nothing and the sensor
+  stayed `unknown`. It is now fed from the charger's own session energy counter on
+  every poll. Profiles that report no live session energy (qccdz, AFYEEV) still
+  learn nothing. A bucket needs three readings above 0.3 kW per 2 kWh delivered, so
+  the curve appears after a charge of a few kWh.
+
 ## 2.29.0-beta4
 
 Pre-release: HACS offers it only with beta versions enabled.
