@@ -19,6 +19,7 @@ def _sensor(*, controller=None):
     entity._runtime_data = types.SimpleNamespace(
         solar_surplus_controller=controller,
         client=types.SimpleNamespace(device_id="bf23"),
+        identity="bf23",
     )
     entity._entry = types.SimpleNamespace(title="t", entry_id="e1")
     entity._card_role = None

@@ -68,7 +68,7 @@ class TuyaEVChargerChargeSessionSwitch(TuyaEVChargerEntity, SwitchEntity):
             card_role=CARD_ROLE_CHARGE_SESSION,
             card_index=CARD_ROLE_INDEX[CARD_ROLE_CHARGE_SESSION],
         )
-        self._attr_unique_id = f"{runtime_data.client.device_id}_charge_session"
+        self._attr_unique_id = f"{runtime_data.identity}_charge_session"
         self._pending_charge: bool | None = None
         self._pending_since: float = 0.0
 
@@ -151,7 +151,7 @@ class TuyaEVChargerForceChargeSwitch(TuyaEVChargerEntity, SwitchEntity):
             card_role=CARD_ROLE_FORCE_CHARGE,
             card_index=CARD_ROLE_INDEX[CARD_ROLE_FORCE_CHARGE],
         )
-        self._attr_unique_id = f"{runtime_data.client.device_id}_force_charge"
+        self._attr_unique_id = f"{runtime_data.identity}_force_charge"
         self._unsub_listener: Callable[[], None] | None = None
 
     @property
@@ -198,7 +198,7 @@ class TuyaEVChargerNfcSwitch(TuyaEVChargerEntity, SwitchEntity):
 
     def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
         super().__init__(entry=entry, runtime_data=runtime_data)
-        self._attr_unique_id = f"{runtime_data.client.device_id}_nfc_enabled"
+        self._attr_unique_id = f"{runtime_data.identity}_nfc_enabled"
 
     @property
     def is_on(self) -> bool:
@@ -233,7 +233,7 @@ class TuyaEVChargerSurplusModeSwitch(TuyaEVChargerEntity, SwitchEntity):
             card_role=CARD_ROLE_SURPLUS_MODE,
             card_index=CARD_ROLE_INDEX[CARD_ROLE_SURPLUS_MODE],
         )
-        self._attr_unique_id = f"{runtime_data.client.device_id}_surplus_mode"
+        self._attr_unique_id = f"{runtime_data.identity}_surplus_mode"
 
     @property
     def is_on(self) -> bool:
@@ -269,7 +269,7 @@ class TuyaEVChargerScheduleSwitch(TuyaEVChargerEntity, SwitchEntity):
             card_role=CARD_ROLE_SCHEDULE_ENABLED,
             card_index=CARD_ROLE_INDEX[CARD_ROLE_SCHEDULE_ENABLED],
         )
-        self._attr_unique_id = f"{runtime_data.client.device_id}_schedule_enabled"
+        self._attr_unique_id = f"{runtime_data.identity}_schedule_enabled"
 
     @property
     def is_on(self) -> bool:

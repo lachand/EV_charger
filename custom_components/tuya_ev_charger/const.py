@@ -155,6 +155,9 @@ CONF_LOAD_RESERVATIONS = "load_reservations"
 CONF_EXTERNAL_CHARGE_ALLOWED_SENSOR_ENTITY_ID = "external_charge_allowed_sensor_entity_id"
 CONF_EXTERNAL_CHARGE_ALLOWED_SENSOR_INVERTED = "external_charge_allowed_sensor_inverted"
 CONF_DEVICE_ID = "device_id"
+# What every entity unique_id is built from. It starts as the device id and then stays put when
+# Reconfigure points the entry at a replacement charger (#127).
+CONF_ENTITY_IDENTITY = "entity_identity"
 CONF_LOCAL_KEY = "local_key"
 CONF_MAC = "mac"
 CONF_PROTOCOL_VERSION = "protocol_version"

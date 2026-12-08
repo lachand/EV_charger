@@ -149,8 +149,10 @@ class _Hass:
         async def _reload(entry_id):
             self.reloaded.append(entry_id)
 
-        def _update(entry, data):
-            self.updated.append(data)
+        def _update(entry, data=None, **changes):
+            if data is not None:
+                self.updated.append(data)
+            entry.__dict__.update(changes)
 
         self.config_entries = types.SimpleNamespace(
             async_forward_entry_setups=_forward,
@@ -601,3 +603,28 @@ def test_the_energy_evidence_option_reaches_the_client_and_defaults_off(
     assert asyncio.run(pkg.async_setup_entry(_Hass(), entry)) is True
 
     assert entry.runtime_data.client.kwargs["charging_evidence"] is expected
+
+
+# --- the identity the entities are keyed on (#127) ----------------------------------
+
+
+def test_the_saved_identity_wins_over_the_device_id_after_a_swap():
+    """A replacement charger has another device id; the entities must not follow it."""
+    from tuya_ev_charger import _pin_identity
+
+    entry = _entry(data={"device_id": "bf_replacement_unit", "entity_identity": GWID})
+
+    assert _pin_identity(_Hass(), entry) == GWID
+    assert _Hass().updated == []
+
+
+def test_an_entry_without_an_identity_gets_the_device_id_it_has_today():
+    """Existing installs: nothing is renamed, even one that an older Reconfigure had moved."""
+    from tuya_ev_charger import _pin_identity
+
+    hass = _Hass()
+    entry = _entry(data={"device_id": "bf_current"})
+
+    assert _pin_identity(hass, entry) == "bf_current"
+    assert hass.updated[0]["entity_identity"] == "bf_current"  # saved for good
+    assert hass.updated[0]["device_id"] == "bf_current"  # nothing else is lost

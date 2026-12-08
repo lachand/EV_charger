@@ -486,6 +486,79 @@ def test_reconfigure_does_not_save_what_it_could_not_validate(monkeypatch):
     assert result["errors"] == {"base": "cannot_connect"}
 
 
+class _ReplacedDevice:
+    id = "dev1"
+
+    def __init__(self):
+        self.connections = {("mac", "aa:bb:cc:dd:ee:ff"), ("upnp", "keep")}
+
+
+def _swap_flow(monkeypatch, *, others=()):
+    """A reconfigure flow with the device registry and the other entries it consults."""
+    from tuya_ev_charger import config_flow as cf
+
+    device = _ReplacedDevice()
+    updates: list[dict] = []
+    registry = types.SimpleNamespace(
+        async_get_device=lambda identifiers: (
+            device if identifiers == {("tuya_ev_charger", "bf123")} else None
+        ),
+        async_update_device=lambda device_id, **changes: updates.append(changes),
+    )
+    monkeypatch.setattr(cf.dr, "async_get", lambda _hass: registry)
+    _validate_raising(monkeypatch)
+    entry = _entry()
+    entry.data["mac"] = "aa:bb:cc:dd:ee:ff"
+    flow = _flow(monkeypatch, entry=entry)
+    flow._async_current_entries = lambda include_ignore=True: [entry, *others]
+    return flow, updates
+
+
+def test_replacing_the_charger_keeps_the_entity_identity_and_forgets_the_old_mac(monkeypatch):
+    """#127: the new unit has another device id and MAC; the entities stay on the old identity."""
+    flow, updates = _swap_flow(monkeypatch)
+
+    result = asyncio.run(flow.async_step_reconfigure({**CREDENTIALS, "device_id": "bf_new_unit"}))
+
+    assert result["type"] == "update_reload_and_abort"
+    assert result["data"]["device_id"] == "bf_new_unit"
+    assert result["data"]["entity_identity"] == "bf123"
+    assert "mac" not in result["data"]
+    assert updates == [{"new_connections": {("upnp", "keep")}}]
+
+
+def test_a_saved_identity_survives_a_second_replacement(monkeypatch):
+    flow, _ = _swap_flow(monkeypatch)
+    flow._get_reconfigure_entry().data["entity_identity"] = "bf_first_unit"
+
+    result = asyncio.run(flow.async_step_reconfigure({**CREDENTIALS, "device_id": "bf_third"}))
+
+    assert result["data"]["entity_identity"] == "bf_first_unit"
+
+
+def test_changing_only_the_address_adds_no_identity_and_keeps_the_mac(monkeypatch):
+    flow, updates = _swap_flow(monkeypatch)
+
+    result = asyncio.run(flow.async_step_reconfigure({**CREDENTIALS, "host": "192.168.1.99"}))
+
+    assert "entity_identity" not in result["data"]
+    assert result["data"]["mac"] == "aa:bb:cc:dd:ee:ff"
+    assert updates == []
+
+
+def test_a_device_id_used_by_another_charger_is_refused(monkeypatch):
+    other = types.SimpleNamespace(
+        entry_id="e2", unique_id="bf_other", data={"device_id": "bf_other"}
+    )
+    flow, updates = _swap_flow(monkeypatch, others=[other])
+
+    result = asyncio.run(flow.async_step_reconfigure({**CREDENTIALS, "device_id": "bf_other"}))
+
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": "device_id_in_use"}
+    assert updates == []
+
+
 # --- DHCP ----------------------------------------------------------------------
 
 

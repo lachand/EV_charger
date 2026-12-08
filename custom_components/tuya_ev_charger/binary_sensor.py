@@ -41,7 +41,7 @@ class TuyaEVChargerSurplusRegulationActiveBinarySensor(
             card_role=CARD_ROLE_REGULATION_ACTIVE,
             card_index=CARD_ROLE_INDEX[CARD_ROLE_REGULATION_ACTIVE],
         )
-        self._attr_unique_id = f"{runtime_data.client.device_id}_surplus_regulation_active"
+        self._attr_unique_id = f"{runtime_data.identity}_surplus_regulation_active"
         self._unsub_listener: Callable[[], None] | None = None
 
     @property

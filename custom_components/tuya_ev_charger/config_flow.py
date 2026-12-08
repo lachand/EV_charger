@@ -22,6 +22,7 @@ from .const import (
     CONF_CLOUD_API_SECRET,
     CONF_CLOUD_REGION,
     CONF_DEVICE_ID,
+    CONF_ENTITY_IDENTITY,
     CONF_LOCAL_KEY,
     CONF_MAC,
     CONF_PROTOCOL_VERSION,
@@ -438,32 +439,73 @@ class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         Without this, fixing a wrong device_id or a rotated local_key means
         deleting and re-adding the integration, which throws away the entity
         history and energy statistics.
+
+        It is also how a charger is replaced (a warranty swap): enter the new unit's
+        device id, key and address. The entities are keyed on the identity saved on the
+        entry, which stays what it was, so they keep their ids, their history and the
+        automations built on them (#127).
         """
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            try:
-                await _async_validate_input(self.hass, user_input)
-            except ConnectionRefusedByChargerError:
-                errors["base"] = "connection_refused"
-            except InvalidCredentialsError:
-                errors["base"] = "invalid_credentials"
-            except CannotConnectError:
-                errors["base"] = "cannot_connect"
-            except Exception:
-                LOGGER.exception("Unexpected error while validating charger config.")
-                errors["base"] = "unknown"
+            new_device_id = str(user_input[CONF_DEVICE_ID]).strip()
+            swapped = new_device_id != str(entry.data.get(CONF_DEVICE_ID, "")).strip()
+            if swapped and self._device_id_in_other_entry(entry, new_device_id):
+                errors["base"] = "device_id_in_use"
             else:
-                # Keep everything we are not asking about (cloud credentials,
-                # learned MAC) and only overwrite the submitted fields.
-                return self.async_update_reload_and_abort(entry, data={**entry.data, **user_input})
+                try:
+                    await _async_validate_input(self.hass, user_input)
+                except ConnectionRefusedByChargerError:
+                    errors["base"] = "connection_refused"
+                except InvalidCredentialsError:
+                    errors["base"] = "invalid_credentials"
+                except CannotConnectError:
+                    errors["base"] = "cannot_connect"
+                except Exception:
+                    LOGGER.exception("Unexpected error while validating charger config.")
+                    errors["base"] = "unknown"
+                else:
+                    # Keep everything we are not asking about (cloud credentials,
+                    # learned MAC) and only overwrite the submitted fields.
+                    data = {**entry.data, **user_input}
+                    if swapped:
+                        # An entry that was never set up since this was added has no
+                        # identity yet: it is the device id the entities carry today.
+                        data.setdefault(CONF_ENTITY_IDENTITY, str(entry.data[CONF_DEVICE_ID]))
+                        # Another unit has another MAC: the old one would keep DHCP
+                        # discovery pointing at a charger that is gone.
+                        self._forget_mac(entry)
+                        data.pop(CONF_MAC, None)
+                    return self.async_update_reload_and_abort(entry, data=data)
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_build_credentials_schema(user_input or entry.data),
             errors=errors,
         )
+
+    def _device_id_in_other_entry(self, entry: config_entries.ConfigEntry, device_id: str) -> bool:
+        """True when another charger of ours already uses this device id."""
+        return any(
+            other.entry_id != entry.entry_id
+            and device_id in (other.unique_id, str(other.data.get(CONF_DEVICE_ID, "")).strip())
+            for other in self._async_current_entries(include_ignore=False)
+        )
+
+    def _forget_mac(self, entry: config_entries.ConfigEntry) -> None:
+        """Drop the replaced charger's MAC from its device, keeping the device itself."""
+        text = str(entry.data.get(CONF_MAC) or "").strip()
+        if not text:
+            return
+        registry = dr.async_get(self.hass)
+        identity = entry.data.get(CONF_ENTITY_IDENTITY) or entry.data.get(CONF_DEVICE_ID, "")
+        device = registry.async_get_device(identifiers={(DOMAIN, str(identity))})
+        if device is None:
+            return
+        stale = (dr.CONNECTION_NETWORK_MAC, dr.format_mac(text))
+        if stale in device.connections:
+            registry.async_update_device(device.id, new_connections=device.connections - {stale})
 
     async def async_step_dhcp(
         self, discovery_info: DhcpServiceInfo

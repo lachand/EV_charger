@@ -15,6 +15,7 @@ from .const import (
     CONF_CLOUD_API_KEY,
     CONF_CLOUD_API_SECRET,
     CONF_DEVICE_ID,
+    CONF_ENTITY_IDENTITY,
     CONF_LOCAL_KEY,
     CONF_MAC,
     CONF_SURPLUS_BATTERY_NET_DISCHARGE_SENSOR_ENTITY_ID,
@@ -32,6 +33,7 @@ from .profile_assistant import build_report
 TO_REDACT = {
     CONF_HOST,
     CONF_DEVICE_ID,
+    CONF_ENTITY_IDENTITY,
     CONF_LOCAL_KEY,
     CONF_MAC,
     CONF_CLOUD_API_KEY,

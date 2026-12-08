@@ -425,7 +425,7 @@ class TuyaEVChargerConnectionHealthSensor(TuyaEVChargerEntity, SensorEntity):
 
     def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
         super().__init__(entry=entry, runtime_data=runtime_data)
-        self._attr_unique_id = f"{runtime_data.client.device_id}_connection_health"
+        self._attr_unique_id = f"{runtime_data.identity}_connection_health"
 
     @property
     def available(self) -> bool:
@@ -470,7 +470,7 @@ class TuyaEVChargerLastSessionCostSensor(_SessionCostSensor):
 
     def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
         super().__init__(entry=entry, runtime_data=runtime_data)
-        self._attr_unique_id = f"{runtime_data.client.device_id}_last_session_cost"
+        self._attr_unique_id = f"{runtime_data.identity}_last_session_cost"
 
     @property
     def _latest(self) -> dict[str, Any] | None:
@@ -546,7 +546,7 @@ class TuyaEVChargerCurrentSessionCostSensor(_SessionCostSensor):
 
     def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
         super().__init__(entry=entry, runtime_data=runtime_data)
-        self._attr_unique_id = f"{runtime_data.client.device_id}_current_session_cost"
+        self._attr_unique_id = f"{runtime_data.identity}_current_session_cost"
 
     @property
     def available(self) -> bool:
@@ -584,7 +584,7 @@ class TuyaEVChargerSessionHistorySensor(TuyaEVChargerEntity, SensorEntity):
 
     def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
         super().__init__(entry=entry, runtime_data=runtime_data)
-        self._attr_unique_id = f"{runtime_data.client.device_id}_session_count"
+        self._attr_unique_id = f"{runtime_data.identity}_session_count"
 
     @property
     def native_value(self) -> int | None:
@@ -625,7 +625,7 @@ class TuyaEVChargerVehicleEnergySensor(TuyaEVChargerEntity, SensorEntity):
         self._vehicle = vehicle
         self._attr_name = f"{vehicle} energy"
         slug = re.sub(r"[^a-z0-9_]+", "_", vehicle.lower()).strip("_")
-        self._attr_unique_id = f"{runtime_data.client.device_id}_vehicle_energy_{slug}"
+        self._attr_unique_id = f"{runtime_data.identity}_vehicle_energy_{slug}"
 
     @property
     def native_value(self) -> float | None:
@@ -661,7 +661,7 @@ class TuyaEVChargerChargeCurveSensor(TuyaEVChargerEntity, SensorEntity):
         label = vehicle or "car"
         self._attr_name = f"{label} charge curve"
         slug = re.sub(r"[^a-z0-9_]+", "_", label.lower()).strip("_")
-        self._attr_unique_id = f"{runtime_data.client.device_id}_charge_curve_{slug}"
+        self._attr_unique_id = f"{runtime_data.identity}_charge_curve_{slug}"
 
     def _points(self) -> list[dict[str, float]]:
         curves = self._runtime_data.vehicle_curves
@@ -703,7 +703,7 @@ class TuyaEVChargerSensor(TuyaEVChargerEntity, SensorEntity):
             card_index=card_index,
         )
         self.entity_description = description
-        self._attr_unique_id = f"{runtime_data.client.device_id}_{description.key}"
+        self._attr_unique_id = f"{runtime_data.identity}_{description.key}"
 
     @property
     def native_value(self) -> float | int | str | None:
@@ -790,7 +790,7 @@ class TuyaEVChargerSurplusControllerSensor(TuyaEVChargerEntity, SensorEntity):
             card_index=card_index,
         )
         self.entity_description = description
-        self._attr_unique_id = f"{runtime_data.client.device_id}_{description.key}"
+        self._attr_unique_id = f"{runtime_data.identity}_{description.key}"
         self._unsub_listener: Callable[[], None] | None = None
 
     @property

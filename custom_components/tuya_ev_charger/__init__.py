@@ -28,6 +28,7 @@ from .const import (
     CONF_CHARGER_PROFILE_JSON,
     CONF_CHARGING_EVIDENCE_FROM_ENERGY,
     CONF_DEVICE_ID,
+    CONF_ENTITY_IDENTITY,
     CONF_LOCAL_KEY,
     CONF_MAC,
     CONF_MAX_CHARGE_CURRENT_A,
@@ -156,6 +157,10 @@ SERVICE_SET_VEHICLE_ENERGY_SCHEMA = vol.Schema(
 class TuyaEVChargerRuntimeData:
     client: TuyaEVChargerClient
     coordinator: TuyaEVChargerDataUpdateCoordinator
+    # What every entity unique_id and the device identifier are built from. It is the
+    # config entry's saved identity, which starts as the charger's device id and then stays
+    # put when Reconfigure points the entry at a replacement charger (#127).
+    identity: str
     solar_surplus_controller: SolarSurplusController | None = None
     vehicle_tracker: VehicleEnergyTracker | None = None
     session_history: SessionHistory | None = None
@@ -287,6 +292,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime_data = TuyaEVChargerRuntimeData(
         client=client,
         coordinator=coordinator,
+        identity=_pin_identity(hass, entry),
         options_snapshot=dict(entry.options),
     )
 
@@ -410,6 +416,24 @@ async def _async_reconcile_network_info(
 
     if updates:
         hass.config_entries.async_update_entry(entry, data={**entry.data, **updates})
+
+
+def _pin_identity(hass: HomeAssistant, entry: ConfigEntry) -> str:
+    """The identity the entities are keyed on, saved on the entry the first time it is read.
+
+    Until now every unique_id was built from the device id in the entry, so that is the
+    identity an existing entry starts with: nothing is renamed, including on an entry that was
+    pointed at another charger by an older Reconfigure. Once saved, a later Reconfigure to a
+    replacement charger changes the device id the client talks to and leaves this alone.
+    """
+    identity = str(entry.data.get(CONF_ENTITY_IDENTITY) or "").strip()
+    if identity:
+        return identity
+    identity = str(entry.data[CONF_DEVICE_ID])
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_ENTITY_IDENTITY: identity}
+    )
+    return identity
 
 
 def _normalized_mac(value: Any) -> str | None:

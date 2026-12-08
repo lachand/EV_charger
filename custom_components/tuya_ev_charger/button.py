@@ -57,7 +57,7 @@ class TuyaEVChargerReadyToChargeButton(TuyaEVChargerEntity, ButtonEntity):
 
     def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
         super().__init__(entry=entry, runtime_data=runtime_data)
-        self._attr_unique_id = f"{runtime_data.client.device_id}_ready_to_charge"
+        self._attr_unique_id = f"{runtime_data.identity}_ready_to_charge"
 
     async def async_press(self) -> None:
         _rearm_start_watch(self._runtime_data)
@@ -76,7 +76,7 @@ class TuyaEVChargerRebootButton(TuyaEVChargerEntity, ButtonEntity):
             card_role=CARD_ROLE_REBOOT,
             card_index=CARD_ROLE_INDEX[CARD_ROLE_REBOOT],
         )
-        self._attr_unique_id = f"{runtime_data.client.device_id}_reboot_charger"
+        self._attr_unique_id = f"{runtime_data.identity}_reboot_charger"
 
     async def async_press(self) -> None:
         _rearm_start_watch(self._runtime_data)

@@ -20,7 +20,7 @@ def _entity(*, charger_info=None, title="My Charger", host="192.168.1.50", mac=N
         title=title, entry_id="e1", data={"mac": mac} if mac else {}
     )
     entity._runtime_data = types.SimpleNamespace(
-        client=types.SimpleNamespace(device_id="bf23", host=host)
+        client=types.SimpleNamespace(device_id="bf23", host=host), identity="bf23"
     )
     entity._card_role = None
     entity._card_index = None
