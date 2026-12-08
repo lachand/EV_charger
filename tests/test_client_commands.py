@@ -104,6 +104,50 @@ def test_an_echoed_mismatch_fails():
     assert asyncio.run(client.async_set_charge_enabled(True)) is False
 
 
+def test_a_write_dropped_by_a_waking_charger_is_sent_once_more():
+    """#118: the charger asleep for hours acks the first write, wakes up and drops it.
+
+    The same write sent again is applied, so the user no longer has to repeat it.
+    """
+    state = {"150": 10}
+
+    def _set(dp_id, value):
+        # The first write only wakes the charger; the second one sticks.
+        if len(device.set_calls) >= 2:
+            state[dp_id] = value
+        return None
+
+    device = _FakeDevice(set_result=_set, status_result=lambda _n: {"dps": dict(state)})
+    client = _client(device)
+
+    assert asyncio.run(client.async_set_charge_current(6)) is True
+    assert device.set_calls == [("150", 6), ("150", 6)]
+
+
+def test_a_write_still_not_reflected_after_the_second_send_fails():
+    device = _FakeDevice(set_result=None, status_result={"dps": {"150": 10}})
+    client = _client(device)
+
+    assert asyncio.run(client.async_set_charge_current(6)) is False
+    assert device.set_calls == [("150", 6), ("150", 6)]
+
+
+def test_a_write_that_took_the_first_time_is_not_sent_twice():
+    device = _FakeDevice(set_result=None, status_result={"dps": {"150": 6}})
+    client = _client(device)
+
+    assert asyncio.run(client.async_set_charge_current(6)) is True
+    assert device.set_calls == [("150", 6)]
+
+
+def test_an_error_is_not_retried():
+    device = _FakeDevice(set_result={"Error": "Timeout Waiting for Device", "Err": "902"})
+    client = _client(device)
+
+    assert asyncio.run(client.async_set_charge_current(6)) is False
+    assert device.set_calls == [("150", 6)]
+
+
 def test_a_numeric_dp_is_verified_by_value_not_truthiness():
     """DP 101 = 200 must not "match" a read-back of 300 just because both are truthy."""
     device = _FakeDevice(set_result=None, status_result={"dps": {"101": 300}})
