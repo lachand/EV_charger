@@ -20,5 +20,5 @@
   "requirements": [
     "tinytuya>=1.21.1"
   ],
-  "version": "2.29.0-beta7"
+  "version": "2.29.0-beta8"
 }

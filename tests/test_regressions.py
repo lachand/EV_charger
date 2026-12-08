@@ -254,6 +254,8 @@ def _bare_coordinator(**overrides):
     coordinator._polls_failed = 0
     coordinator._consecutive_failures = 0
     coordinator._last_success_at = None
+    coordinator._readings_fingerprint = None
+    coordinator._readings_changed_at = None
     coordinator._last_failure_at = None
     coordinator._relocations = 0
     coordinator._key_refreshes = 0
