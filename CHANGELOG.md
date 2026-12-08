@@ -7,6 +7,22 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## 2.29.0-beta8
+
+Pre-release: HACS offers it only with beta versions enabled.
+
+- **The connection health sensor says how long the readings have been unchanged.** A new
+  `readings_unchanged_for_s` attribute (also in the diagnostics) counts the seconds since the
+  voltage, temperature or session counters last moved. A charger whose module serves cached
+  values (#35, #118) answers every poll with the same numbers; a long value while it is not
+  charging shows that without a capture.
+- **Two optional experiments in `tools/capture_dps.py` (#118).** `--updatedps` asks the module
+  to refresh DP 102, 106 and 109 before each read, and `--write-188` writes DP 188 once (the
+  "Refresh" button of tuya-local). Run with no car charging, they show whether a charger that
+  looks frozen at rest can be made to refresh on demand. Nothing else is written.
+- **#118 in the compatibility table:** while charging, DP 102 is live (it changes every 60 s on a
+  direct read); at rest the module refreshes rarely, probably serving cached values.
+
 ## 2.29.0-beta7
 
 Pre-release: HACS offers it only with beta versions enabled.

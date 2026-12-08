@@ -111,6 +111,8 @@ def _coordinator(monkeypatch, *, entry_data=None, options=None, client=None, dat
     coord._unmapped_polls = 0
     coord._profile_mismatch_raised = False
     coord._profile_fix_checked = False
+    coord._readings_fingerprint = None
+    coord._readings_changed_at = None
     coord.update_interval = timedelta(seconds=30)
     coord.last_discovery = None
     coord.new_local_key = None
@@ -1085,6 +1087,50 @@ def test_no_session_counter_means_no_curve_sample(monkeypatch):
     coord._async_record_curve_sample(_metrics(session_energy_kwh=2.0))  # must not raise
 
     assert recorded == []
+
+
+def _reading(temperature=17.0, energy=0.0, duration=0, voltage=233.0, current=0.0):
+    return types.SimpleNamespace(
+        temperature=temperature,
+        session_energy_kwh=energy,
+        session_duration_s=duration,
+        phases={"L1": types.SimpleNamespace(voltage=voltage, current=current)},
+    )
+
+
+def test_readings_age_only_while_they_do_not_change(monkeypatch):
+    coord = _coordinator(monkeypatch)
+    assert coord.connection_health["readings_unchanged_for_s"] is None
+
+    coord._async_note_readings(_reading())
+    coord.clock.now += 300
+    coord._async_note_readings(_reading())  # the module answered the same numbers
+    assert coord.connection_health["readings_unchanged_for_s"] == 300
+
+    coord._async_note_readings(_reading(voltage=232.0))  # a refresh
+    assert coord.connection_health["readings_unchanged_for_s"] == 0
+
+
+def test_each_live_reading_counts_as_a_change(monkeypatch):
+    coord = _coordinator(monkeypatch)
+    coord._async_note_readings(_reading())
+    for changed in (
+        _reading(temperature=18.0),
+        _reading(temperature=18.0, energy=0.1),
+        _reading(temperature=18.0, energy=0.1, duration=60),
+        _reading(temperature=18.0, energy=0.1, duration=60, current=8.0),
+    ):
+        coord.clock.now += 10
+        coord._async_note_readings(changed)
+        assert coord.connection_health["readings_unchanged_for_s"] == 0
+
+
+def test_a_reading_without_phases_does_not_break_the_poll(monkeypatch):
+    coord = _coordinator(monkeypatch)
+
+    coord._async_note_readings(types.SimpleNamespace())
+
+    assert coord.connection_health["readings_unchanged_for_s"] == 0
 
 
 # --- the poll interval and the health report ------------------------------------

@@ -1,0 +1,71 @@
+"""The refresh experiments of tools/capture_dps.py (#35, #118).
+
+The tool runs on a user's PC against a real charger. These tests only check that the two
+experiments send what they claim to, and that a failing charger never aborts a capture.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def _tool():
+    spec = importlib.util.spec_from_file_location("capture_dps", ROOT / "tools" / "capture_dps.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _Device:
+    def __init__(self, set_reply=None, fail=False):
+        self.updated: list = []
+        self.written: list = []
+        self._set_reply = set_reply
+        self._fail = fail
+
+    def updatedps(self, index):
+        if self._fail:
+            raise OSError("socket")
+        self.updated.append(index)
+
+    def set_value(self, dp, value):
+        if self._fail:
+            raise OSError("socket")
+        self.written.append((dp, value))
+        return self._set_reply
+
+
+def test_updatedps_asks_for_the_three_cached_dps():
+    tool = _tool()
+    device = _Device()
+
+    assert tool.send_updatedps(device) is True
+    assert device.updated == [[102, 106, 109]]
+
+
+def test_the_refresh_write_is_dp_188_true_and_nothing_else():
+    tool = _tool()
+    device = _Device()
+
+    assert tool.write_refresh_dp(device) is True
+    assert device.written == [("188", True)]
+
+
+def test_a_refused_refresh_write_reads_as_not_sent(capsys):
+    tool = _tool()
+
+    assert tool.write_refresh_dp(_Device(set_reply={"Error": "no", "Err": "905"})) is False
+    assert "write failed" in capsys.readouterr().out
+
+
+def test_a_failing_charger_never_aborts_the_capture(capsys):
+    tool = _tool()
+    device = _Device(fail=True)
+
+    assert tool.send_updatedps(device) is False
+    assert tool.write_refresh_dp(device) is False
+    assert "failed" in capsys.readouterr().out

@@ -164,6 +164,10 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         self._unmapped_polls = 0
         self._profile_mismatch_raised = False
         self._profile_fix_checked = False
+        # When the live readings last changed. A module that serves cached values
+        # answers every poll with the same numbers (#35, #118): this says so.
+        self._readings_fingerprint: tuple[Any, ...] | None = None
+        self._readings_changed_at: float | None = None
 
     async def _async_update_data(self) -> EVMetrics:
         if self._release_until is not None:
@@ -412,7 +416,28 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             if self.update_interval
             else None,
             "connection_released": self.connection_released,
+            # Seconds since voltage, temperature or session counters last moved. Long
+            # while the charger is not charging is the module serving cached values.
+            "readings_unchanged_for_s": round(self.hass.loop.time() - self._readings_changed_at)
+            if self._readings_changed_at is not None
+            else None,
         }
+
+    def _async_note_readings(self, metrics: EVMetrics) -> None:
+        """Remember when the live readings last differed from the previous poll's."""
+        phases = getattr(metrics, "phases", None) or {}
+        fingerprint = (
+            getattr(metrics, "temperature", None),
+            getattr(metrics, "session_energy_kwh", None),
+            getattr(metrics, "session_duration_s", None),
+            tuple(
+                (name, getattr(reading, "voltage", None), getattr(reading, "current", None))
+                for name, reading in sorted(phases.items())
+            ),
+        )
+        if fingerprint != self._readings_fingerprint:
+            self._readings_fingerprint = fingerprint
+            self._readings_changed_at = self.hass.loop.time()
 
     def _async_note_success(self) -> None:
         """The charger answered: drop any stale diagnosis and repair issue."""
@@ -496,6 +521,7 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         Both steps are best-effort: a failure here is an accounting problem, not
         a reason to report the charger as unreachable.
         """
+        self._async_note_readings(metrics)
         self._async_check_profile_match(metrics)
         if self._profile_mismatch_raised and not self._profile_fix_checked:
             await self._async_offer_profile_fix()
