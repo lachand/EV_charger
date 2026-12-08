@@ -53,7 +53,7 @@ class TuyaEVChargerPlugInActionSelect(TuyaEVChargerEntity, SelectEntity):
 
     def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
         super().__init__(entry=entry, runtime_data=runtime_data)
-        self._attr_unique_id = f"{runtime_data.client.device_id}_plug_in_action"
+        self._attr_unique_id = f"{runtime_data.identity}_plug_in_action"
         if runtime_data.client.dp_profile == CHARGER_PROFILE_QCCDZ_V1:
             self._attr_options = list(QCCDZ_PLUG_IN_ACTION_OPTIONS)
 
@@ -85,7 +85,7 @@ class TuyaEVChargerVehicleSelect(TuyaEVChargerEntity, SelectEntity):
 
     def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
         super().__init__(entry=entry, runtime_data=runtime_data)
-        self._attr_unique_id = f"{runtime_data.client.device_id}_active_vehicle"
+        self._attr_unique_id = f"{runtime_data.identity}_active_vehicle"
 
     @property
     def options(self) -> list[str]:
@@ -124,7 +124,7 @@ class TuyaEVChargerSurplusProfileSelect(TuyaEVChargerEntity, SelectEntity):
             card_role=CARD_ROLE_SURPLUS_PROFILE,
             card_index=CARD_ROLE_INDEX[CARD_ROLE_SURPLUS_PROFILE],
         )
-        self._attr_unique_id = f"{runtime_data.client.device_id}_surplus_profile"
+        self._attr_unique_id = f"{runtime_data.identity}_surplus_profile"
 
     @property
     def current_option(self) -> str:

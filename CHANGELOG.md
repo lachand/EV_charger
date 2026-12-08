@@ -20,6 +20,12 @@ published normally** and HACS offers them without enabling beta versions.
   setpoint written back with its own value) and end with how many refreshes were followed by a
   change in DP 102, 106 or 109. One sample suggested that a write makes the module report once;
   this tells whether it does every time.
+- **Replacing a charger keeps its entities, history and automations (#127).** Reconfigure
+  already let you enter a new device id, but every entity id was built from it, so a warranty
+  swap created a second set of entities and orphaned the first. The entities are now keyed on an
+  identity saved on the entry (the device id it has today, so nothing is renamed on an existing
+  install), which a later Reconfigure leaves alone. Reconfigure also forgets the replaced unit's
+  MAC, and refuses a device id that another charger already uses.
 
 ## 2.29.0-beta8
 

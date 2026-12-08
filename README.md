@@ -593,6 +593,19 @@ Use **Configure → Reconfigure** to change the address, `device_id` or
 `local_key` without deleting the integration — deleting it would discard the
 entity history and energy statistics.
 
+### Replacing a charger (warranty swap)
+
+Reconfigure is also how you move to a replacement charger and keep everything: the entity
+ids, their history and energy statistics, the sessions log, your automations, scripts and
+dashboards. Pair the new unit with the Smart Life app, then **Configure → Reconfigure** and
+enter its `device_id`, `local_key` and IP address. The entities stay keyed on the first
+charger's identity, so nothing is renamed or duplicated. The stored MAC is forgotten (the new
+unit has another one) and learned again from the next discovery.
+
+A `device_id` already used by another charger of this integration is refused. Entries created
+before this was added keep the `device_id` they have today as their identity, so nothing
+changes for them.
+
 ## Development
 
 ```bash

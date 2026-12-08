@@ -45,7 +45,7 @@
       },
       "reconfigure": {
         "title": "P\u0159enastavit nab\u00edje\u010dku",
-        "description": "Aktualizujte adresu nebo p\u0159ihla\u0161ovac\u00ed \u00fadaje bez ztr\u00e1ty historie.",
+        "description": "Aktualizujte adresu nebo p\u0159ihla\u0161ovac\u00ed \u00fadaje bez ztr\u00e1ty historie. P\u0159i v\u00fdm\u011bn\u011b nab\u00edje\u010dky (reklamace) zadejte ID za\u0159\u00edzen\u00ed, m\u00edstn\u00ed kl\u00ed\u010d a adresu nov\u00e9 jednotky: entity, jejich historie i va\u0161e automatizace z\u016fstanou zachov\u00e1ny.",
         "data": {
           "host": "Lok\u00e1ln\u00ed IP adresa",
           "device_id": "Device ID",
@@ -69,7 +69,8 @@
       "no_devices_found": "V s\u00edti nebyla nalezena \u017e\u00e1dn\u00e1 Tuya za\u0159\u00edzen\u00ed. Zadejte \u00fadaje ru\u010dn\u011b.",
       "unknown": "Neo\u010dek\u00e1van\u00e1 chyba.",
       "connection_refused": "Nab\u00edje\u010dka odm\u00edtla p\u0159ipojen\u00ed. Tyto nab\u00edje\u010dky p\u0159ij\u00edmaj\u00ed pouze jedno lok\u00e1ln\u00ed p\u0159ipojen\u00ed najednou \u2014 zav\u0159ete aplikaci Smart Life a deaktivujte jakoukoli jinou Tuya integraci, kter\u00e1 na ni m\u00ed\u0159\u00ed, a zkuste to znovu.",
-      "invalid_credentials": "Nab\u00edje\u010dka odpov\u011bd\u011bla, ale jej\u00ed odpov\u011bdi se nepoda\u0159ilo de\u0161ifrovat. To obvykle znamen\u00e1 \u0161patn\u00fd lok\u00e1ln\u00ed kl\u00ed\u010d nebo verzi protokolu (nov\u00e9 p\u00e1rov\u00e1n\u00ed kl\u00ed\u010d oto\u010d\u00ed) \u2014 stejn\u00e1 zpr\u00e1va se v\u0161ak m\u016f\u017ee objevit i p\u0159i p\u0159echodn\u00e9m v\u00fdpadku relace, nap\u0159. kdy\u017e n\u011bco jin\u00e9ho kr\u00e1tce dr\u017e\u00ed jedin\u00e9 lok\u00e1ln\u00ed p\u0159ipojen\u00ed nab\u00edje\u010dky. Pokud jste si jisti, \u017ee se kl\u00ed\u010d nezm\u011bnil, po\u010dkejte minutu a zkuste to znovu p\u0159ed nov\u00fdm p\u00e1rov\u00e1n\u00edm."
+      "invalid_credentials": "Nab\u00edje\u010dka odpov\u011bd\u011bla, ale jej\u00ed odpov\u011bdi se nepoda\u0159ilo de\u0161ifrovat. To obvykle znamen\u00e1 \u0161patn\u00fd lok\u00e1ln\u00ed kl\u00ed\u010d nebo verzi protokolu (nov\u00e9 p\u00e1rov\u00e1n\u00ed kl\u00ed\u010d oto\u010d\u00ed) \u2014 stejn\u00e1 zpr\u00e1va se v\u0161ak m\u016f\u017ee objevit i p\u0159i p\u0159echodn\u00e9m v\u00fdpadku relace, nap\u0159. kdy\u017e n\u011bco jin\u00e9ho kr\u00e1tce dr\u017e\u00ed jedin\u00e9 lok\u00e1ln\u00ed p\u0159ipojen\u00ed nab\u00edje\u010dky. Pokud jste si jisti, \u017ee se kl\u00ed\u010d nezm\u011bnil, po\u010dkejte minutu a zkuste to znovu p\u0159ed nov\u00fdm p\u00e1rov\u00e1n\u00edm.",
+      "device_id_in_use": "Toto ID za\u0159\u00edzen\u00ed u\u017e pou\u017e\u00edv\u00e1 jin\u00e1 nab\u00edje\u010dka. Zadejte ID nov\u00e9 jednotky, ne ID nab\u00edje\u010dky nastaven\u00e9 jinde."
     },
     "abort": {
       "already_configured": "Tato nab\u00edje\u010dka je ji\u017e nakonfigurov\u00e1na.",

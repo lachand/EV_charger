@@ -45,7 +45,7 @@
       },
       "reconfigure": {
         "title": "Reconfigure charger",
-        "description": "Update the address or credentials without losing history.",
+        "description": "Update the address or credentials without losing history. To replace the charger (warranty swap), enter the new unit's device ID, local key and address: the entities, their history and your automations stay.",
         "data": {
           "host": "Local IP address",
           "device_id": "Device ID",
@@ -69,7 +69,8 @@
       "no_devices_found": "No Tuya devices found on the network. Enter credentials manually.",
       "unknown": "Unexpected error.",
       "connection_refused": "The charger refused the connection. These chargers accept a single local connection at a time - close the Smart Life app and disable any other Tuya integration pointing at it, then retry.",
-      "invalid_credentials": "The charger answered but its replies could not be decrypted. That usually means the local key or protocol version is wrong (re-pairing rotates the key) -- but the same message also shows up for a transient session hiccup, e.g. something else briefly holding the charger's single local connection. If you are confident the key has not changed, wait a minute and try again before re-pairing."
+      "invalid_credentials": "The charger answered but its replies could not be decrypted. That usually means the local key or protocol version is wrong (re-pairing rotates the key) -- but the same message also shows up for a transient session hiccup, e.g. something else briefly holding the charger's single local connection. If you are confident the key has not changed, wait a minute and try again before re-pairing.",
+      "device_id_in_use": "Another charger already uses this device ID. Enter the device ID of the new unit, not one that is configured elsewhere."
     },
     "abort": {
       "already_configured": "This charger is already configured.",

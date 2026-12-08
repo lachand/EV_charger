@@ -69,6 +69,7 @@ class _Controller:
 def _runtime(**overrides):
     base = {
         "client": types.SimpleNamespace(device_id=DEVICE_ID, dp_profile="depow_v2"),
+        "identity": DEVICE_ID,
         "coordinator": types.SimpleNamespace(data=None, connection_health={}),
         "solar_surplus_controller": None,
         "vehicle_tracker": None,
@@ -535,12 +536,26 @@ def test_unique_ids_come_from_the_device_id_not_from_the_address_or_the_mac():
 
 
 def test_a_different_device_id_gives_a_different_set_of_ids():
-    other = _entry(
-        {"vehicles": "Zoe"},
-        _runtime(client=types.SimpleNamespace(device_id="bf_other", dp_profile="depow_v2")),
-    )
+    other = _entry({"vehicles": "Zoe"}, _runtime(identity="bf_other"))
 
     assert _ids(_entry({"vehicles": "Zoe"}, _runtime())).isdisjoint(_ids(other))
+
+
+def test_replacing_the_charger_keeps_every_entity_and_the_device():
+    """#127: Reconfigure to a replacement unit changes the device id the client talks to,
+    not the identity the entities and the device are keyed on."""
+    replaced = _entry(
+        {"vehicles": "Zoe"},
+        _runtime(
+            client=types.SimpleNamespace(
+                device_id="bf_new_unit", host="10.9.9.9", dp_profile="depow_v2"
+            )
+        ),
+    )
+
+    assert _ids(replaced) == _ids(_entry({"vehicles": "Zoe"}, _runtime()))
+    device = _by_id(_setup("switch", replaced))["nfc_enabled"].device_info
+    assert device["identifiers"] == {("tuya_ev_charger", DEVICE_ID)}
 
 
 def test_the_device_is_identified_by_the_device_id_and_the_mac_is_only_a_connection():

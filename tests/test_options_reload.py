@@ -56,6 +56,7 @@ def _runtime(options, *, controller=None, coordinator=None):
     return TuyaEVChargerRuntimeData(
         client=object(),
         coordinator=coordinator or _Coordinator(),
+        identity="dev",
         solar_surplus_controller=controller or _Controller(),
         options_snapshot=dict(options),
     )

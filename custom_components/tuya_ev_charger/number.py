@@ -155,7 +155,7 @@ class TuyaEVChargerCurrentNumber(TuyaEVChargerEntity, NumberEntity):
             card_role=CARD_ROLE_CHARGE_CURRENT,
             card_index=CARD_ROLE_INDEX[CARD_ROLE_CHARGE_CURRENT],
         )
-        self._attr_unique_id = f"{runtime_data.client.device_id}_charge_current"
+        self._attr_unique_id = f"{runtime_data.identity}_charge_current"
 
     @property
     def native_value(self) -> float | None:
@@ -225,7 +225,7 @@ class TuyaEVChargerSurplusOptionNumber(TuyaEVChargerEntity, NumberEntity):
             card_index=CARD_ROLE_INDEX[card_role] if card_role is not None else None,
         )
         self.entity_description = description
-        self._attr_unique_id = f"{runtime_data.client.device_id}_{description.key}"
+        self._attr_unique_id = f"{runtime_data.identity}_{description.key}"
 
     @property
     def native_value(self) -> float:
