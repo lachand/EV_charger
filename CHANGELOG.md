@@ -7,6 +7,20 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- **A write the charger acknowledged but did not apply is sent once more (#118).** A charger
+  that has been asleep for hours acknowledges the first write, wakes up (it pushes its state)
+  and drops the value: the debug log showed `150: 10` on all eight read-backs after a
+  `DP150=6` write, and only the user's second attempt went through. The integration now sends
+  the same write a second time before reporting "not reflected". A refused write (an error
+  from the charger) is still not repeated.
+- **Two more experiments in `tools/capture_dps.py` (#118).** `--write-188-every SECONDS` and
+  `--write-150-same-every SECONDS` repeat a harmless write (the "Refresh" DP 188, or the current
+  setpoint written back with its own value) and end with how many refreshes were followed by a
+  change in DP 102, 106 or 109. One sample suggested that a write makes the module report once;
+  this tells whether it does every time.
+
 ## 2.29.0-beta8
 
 Pre-release: HACS offers it only with beta versions enabled.

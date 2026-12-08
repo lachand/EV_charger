@@ -69,3 +69,29 @@ def test_a_failing_charger_never_aborts_the_capture(capsys):
     assert tool.send_updatedps(device) is False
     assert tool.write_refresh_dp(device) is False
     assert "failed" in capsys.readouterr().out
+
+
+def test_the_setpoint_is_written_back_with_its_own_value():
+    tool = _tool()
+    device = _Device()
+
+    assert tool.write_setpoint_back(device, {"150": 10, "109": "PAUSE"}) is True
+    assert device.written == [("150", 10)]
+
+
+def test_nothing_is_written_back_when_the_read_has_no_setpoint(capsys):
+    tool = _tool()
+    device = _Device()
+
+    assert tool.write_setpoint_back(device, {"109": "PAUSE"}) is False
+    assert tool.write_setpoint_back(device, {"150": True}) is False
+    assert device.written == []
+    assert "nothing to write back" in capsys.readouterr().out
+
+
+def test_a_failing_setpoint_write_never_aborts_the_capture(capsys):
+    tool = _tool()
+
+    assert tool.write_setpoint_back(_Device(fail=True), {"150": 10}) is False
+    assert tool.write_setpoint_back(_Device(set_reply={"Error": "no"}), {"150": 10}) is False
+    assert capsys.readouterr().out.count("write failed") == 2

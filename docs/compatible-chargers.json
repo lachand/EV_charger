@@ -134,7 +134,7 @@
       ],
       "status": "reported",
       "works": "Setpoint changes reach the charger; while charging, DP 102 is live (it changes every 60 s on a direct read)",
-      "limits": "At rest the module refreshes its readings rarely (the temperature moved about once an hour), so they look stale: probably the module serving cached values, as in #35, not confirmed. Use an external meter for live power. `tools/capture_dps.py --updatedps` tests whether a refresh can be forced",
+      "limits": "At rest the module refreshes its readings rarely (the temperature moved about once an hour), so they look stale: the module serves cached values, as in #35. `UPDATEDPS` does not change that (tested). A write seems to make it report once, which `tools/capture_dps.py --write-188-every` is meant to confirm. Use an external meter for live power. The first write after hours of sleep is dropped by the waking charger, so the integration sends it a second time",
       "refs": [
         "#118"
       ]
