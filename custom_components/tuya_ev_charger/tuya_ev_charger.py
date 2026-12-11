@@ -300,6 +300,8 @@ class TuyaEVChargerClient:
         accepted = await self._async_write_charge_enabled(enabled)
         if accepted:
             self._charging_evidence.reset()
+            if self._dp_profile == CHARGER_PROFILE_AFYEEV_V1:
+                self._afyeev_session.note_command(enabled)
         return accepted
 
     async def _async_write_charge_enabled(self, enabled: bool) -> bool:

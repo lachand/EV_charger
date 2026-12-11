@@ -467,10 +467,11 @@ def decode_afyeev_metrics(
     and there are no phase values. Its session energy only moves when a session
     ends; ``AfyeevSessionTracker`` builds the session figures from that.
 
-    A stop through DP 18 leaves DP 3 on ``charger_end``, the same word as a car that
-    is full, so a stop written through DP 18 reads as paused: only a car that ended
-    its own charge reads as charged. Power only counts while charging, as on the
-    other layouts.
+    ``charger_end`` is one word for a car that is full, a stop from the app and a stop
+    written through DP 18: the charger switches DP 18 off itself whenever a session
+    ends, so DP 18 cannot tell them apart. It always reads as charged here;
+    ``AfyeevSessionTracker`` turns it into paused when the integration sent the stop.
+    Power only counts while charging, as on the other layouts.
     """
     raw_state = _coerce_optional_text(dps.get(dp.work_state_debug))
     if raw_state is None:
@@ -478,8 +479,6 @@ def decode_afyeev_metrics(
     else:
         work_state_debug = AFYEEV_STATUS_MAP.get(raw_state.lower(), raw_state.upper())
     do_charge = coerce_optional_bool(dps.get(dp.do_charge))
-    if work_state_debug == "STOP" and do_charge is False:
-        work_state_debug = "PAUSE"
     charging = work_state_debug == WORK_STATE_CHARGING
 
     raw_power = _coerce_optional_float(dps.get(AFYEEV_DP_POWER))

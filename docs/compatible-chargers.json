@@ -120,7 +120,7 @@
       ],
       "status": "reported",
       "works": "Start/stop, current setpoint, status, temperature, faults, power, session energy and cost once a session has ended",
-      "limits": "Power is a whole number of kW (the integer part) and there is no voltage, current or per-phase value, so use an external meter for surplus regulation. The session energy only appears when a session ends. A stop through DP 18 reads as paused, not as a finished session. Based on one capture",
+      "limits": "Power is a whole number of kW (the integer part) and there is no voltage, current or per-phase value, so use an external meter for surplus regulation. The session energy (DP 25) only appears when a session ends, and resets to 0 about six hours later; the lifetime energy (DP 1) moves in steps about every half hour, so the session figures follow those steps. A stop sent by the integration reads as paused; a stop from the app or a car that is full reads as charged and closes the session (the charger gives the same state and switches DP 18 off itself). The app's delayed charging sets DP 14 (`charge_delay`) and DP 28; the integration does not write them, and whether the delay overrides its commands is untested. Based on a full night's capture",
       "refs": [
         "#110"
       ]
