@@ -7,6 +7,20 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## 2.29.0-beta11
+
+Pre-release: HACS offers it only with beta versions enabled.
+
+- **A raised current is no longer cut by the lagging power reading (#118).** The load-balancing
+  and inverter caps remove the car's draw from a meter that already includes it, using the
+  charger's own power reading (DP 102, refreshed about once a minute). After a charge start the
+  commanded power already stood in for that reading for 90 s; a ramp step was not covered, so
+  after a +1 A write the meter showed the new current while the reading still showed the old
+  one, the house load was over-estimated by the difference, the cap fell below the setpoint and
+  the current was written straight down, often to the minimum, then ramped again. Every increase
+  of the setpoint now opens the same 90 s window. The result still never goes above the setpoint
+  in force, and a real overload still reduces the current.
+
 ## 2.29.0-beta10
 
 Pre-release: HACS offers it only with beta versions enabled.

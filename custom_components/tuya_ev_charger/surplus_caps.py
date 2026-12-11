@@ -49,6 +49,11 @@ class ProtectionCaps:
         # up to date, so it must not be mistaken for a start.
         self._was_charging: bool | None = None
         self._charge_started_ts: float | None = None
+        # The setpoint seen on the previous evaluation of a running charge, and when
+        # it last went up: a raised current is not yet in the charger's power
+        # reading either (see `_power_reading_may_lag`).
+        self._last_target: int | None = None
+        self._target_raised_ts: float | None = None
 
     @property
     def _settings(self) -> SolarSurplusSettings:
@@ -158,11 +163,27 @@ class ProtectionCaps:
         elif self._was_charging is False:
             self._charge_started_ts = self._clock()
         self._was_charging = charging
+        self._observe_target(data, charging)
 
-    def _charge_just_started(self) -> bool:
-        if self._charge_started_ts is None:
-            return False
-        return self._clock() - self._charge_started_ts < STARTUP_POWER_GRACE_S
+    def _observe_target(self, data: EVMetrics, charging: bool) -> None:
+        target = data.current_target
+        if not charging or target is None:
+            self._last_target = None
+            self._target_raised_ts = None
+            return
+        if self._last_target is not None and target > self._last_target:
+            self._target_raised_ts = self._clock()
+        self._last_target = target
+
+    def _power_reading_may_lag(self) -> bool:
+        """The charger refreshes its power reading about once a minute, so for a
+        while after a charge start or after the current is raised, the meter has
+        seen the car's new draw and the charger's reading has not."""
+        now = self._clock()
+        return any(
+            ts is not None and now - ts < STARTUP_POWER_GRACE_S
+            for ts in (self._charge_started_ts, self._target_raised_ts)
+        )
 
     def _cap_for_car(
         self,
@@ -178,6 +199,9 @@ class ProtectionCaps:
         reading has not, so the car is counted as household load and a charge
         that fits is stopped -- then restarted, once a minute. For that window
         the commanded power stands in for the measured one when it is higher.
+        The same holds after every increase of the setpoint: the meter shows the
+        new current within seconds, the charger's reading a minute later, and a
+        ramp that steps every 20 s would otherwise cut itself (#118).
 
         The estimate only ever keeps the setpoint, never grants more. The meter
         lags as well: until it shows the car, removing the commanded power from
@@ -193,7 +217,7 @@ class ProtectionCaps:
         if measured_cap is None or data.current_target is None:
             return measured_cap
         commanded_w = commanded_power_w(data, self._settings.installation_phases)
-        if not self._charge_just_started() or commanded_w <= measured_w:
+        if not self._power_reading_may_lag() or commanded_w <= measured_w:
             return measured_cap
         estimated_cap = self.cap_current(available_currents, headroom_for(commanded_w), data)
         if estimated_cap is None:

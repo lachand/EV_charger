@@ -904,6 +904,54 @@ def test_a_partial_first_power_reading_is_topped_up_to_the_setpoint(monkeypatch)
     assert [v for kind, v in h.writes if kind == "current"] == [16]
 
 
+# A raised setpoint is in the same position as a start: the grid meter shows the
+# new current within seconds, the charger's power reading a minute later (#118).
+
+
+def _a_charge_running_at(h, current_a, power_kw):
+    h.coordinator.data = _metrics(charging=True, current_target=current_a, total_power_kw=power_kw)
+    h.tick()
+
+
+def test_a_raised_setpoint_is_not_cut_while_the_power_reading_lags(monkeypatch):
+    """8 A with a 3400 W house, the ramp steps to 10 A, the meter shows 5700 W and
+    the charger still says 1.84 kW (8 A). Counting the missing 2 A as household
+    load left 9 A of headroom and cut the charge it had just raised."""
+    h = Harness(monkeypatch, options=LOAD_LIMIT_OPTS, sensors={"sensor.grid": 5240})
+    _a_charge_running_at(h, 8, 1.84)
+    h.writes.clear()
+
+    h.coordinator.data = _metrics(charging=True, current_target=10, total_power_kw=1.84)
+    h.hass.set("sensor.grid", 5700)
+    reason = h.tick(seconds=20)
+
+    assert reason != "load_limit_reduced"
+    assert [v for kind, v in h.writes if kind == "current"] == []
+
+
+def test_the_measurement_rules_again_once_a_raise_has_had_time_to_show(monkeypatch):
+    h = Harness(monkeypatch, options=LOAD_LIMIT_OPTS, sensors={"sensor.grid": 5240})
+    _a_charge_running_at(h, 8, 1.84)
+    h.coordinator.data = _metrics(charging=True, current_target=10, total_power_kw=1.84)
+    h.hass.set("sensor.grid", 5700)
+    h.tick(seconds=20)
+    h.writes.clear()
+
+    # Long after the raise the reading is no longer lagging: 1.84 kW is what the car
+    # draws, and the rest of the meter is household load -> 9 A of headroom.
+    assert h.tick(seconds=91) == "load_limit_reduced"
+    assert [v for kind, v in h.writes if kind == "current"] == [9]
+
+
+def test_a_lowered_setpoint_does_not_open_the_window(monkeypatch):
+    h = Harness(monkeypatch, options=LOAD_LIMIT_OPTS, sensors={"sensor.grid": 5700})
+    _a_charge_running_at(h, 10, 2.3)
+    h.coordinator.data = _metrics(charging=True, current_target=8, total_power_kw=2.3)
+    h.tick(seconds=20)
+
+    assert h.controller._caps._target_raised_ts is None
+
+
 def test_the_inverter_cap_does_not_cut_a_charge_start_either(monkeypatch):
     """Same lag, same arithmetic, read against total load instead of the grid."""
     h = Harness(
