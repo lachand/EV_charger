@@ -7,6 +7,21 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## 2.29.0-beta10
+
+Pre-release: HACS offers it only with beta versions enabled.
+
+- **An AFYEEV session ended by the car now closes, and gets its cost (#110).** The charger
+  switches DP 18 off itself whenever a session ends, so `charger_end` with DP 18 off could not
+  mean "stopped by the integration": the car's own end of charge read as paused, the session
+  stayed open and "Last session cost" stayed unavailable. `charger_end` now reads as charged,
+  except right after a stop the integration sent itself, which still reads as paused and keeps
+  the session open (surplus stop/restart cycles are not logged as many sessions). A stop from
+  the Tuya app reads as charged and closes the session.
+- **AFYEEV notes in the compatibility table:** the lifetime energy (DP 1) moves in steps about
+  every half hour, DP 25 resets to 0 about six hours after the end, and the app's delayed
+  charging (DP 14 `charge_delay`, DP 28) is not written by the integration.
+
 ## 2.29.0-beta9
 
 Pre-release: HACS offers it only with beta versions enabled.

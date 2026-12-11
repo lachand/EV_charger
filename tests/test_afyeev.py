@@ -108,9 +108,10 @@ def test_power_only_counts_while_charging():
         ("charger_wait", True, "waiting"),
         ("charger_charging", True, "charging"),
         ("charger_pause", True, "paused"),
-        # The same word for a car that is full and for a stop written through DP 18.
+        # One word for a full car, a stop from the app and a stop written through
+        # DP 18, which the charger switches off itself at the end of a session.
         ("charger_end", True, "charged"),
-        ("charger_end", False, "paused"),
+        ("charger_end", False, "charged"),
         ("charger_fault", True, "fault"),
     ],
 )
@@ -150,13 +151,19 @@ def test_the_assistant_keeps_the_other_layouts_on_their_own_profiles():
 
 
 def _run(rows):
-    """Feed (dps, seconds-since-previous) rows through one tracker, 15 s apart."""
+    """Feed (dps, seconds-since-previous[, command]) rows through one tracker.
+
+    The command is what the integration just sent through DP 18: True (start) or
+    False (stop); it is noted before the poll is read.
+    """
     from tuya_ev_charger.afyeev_session import AfyeevSessionTracker
 
     tracker = AfyeevSessionTracker()
     out, now = [], 1_000.0
-    for dps, gap in rows:
+    for dps, gap, *command in rows:
         now += gap
+        if command and command[0] is not None:
+            tracker.note_command(command[0])
         out.append(tracker.apply(_decode(dps), dps, now))
     return out
 
@@ -170,7 +177,9 @@ def test_a_session_opens_at_zero_instead_of_showing_the_previous_one():
 
 
 def test_a_stop_inside_the_session_adds_its_energy_and_keeps_it_open():
-    metrics = _run([(CHARGING, 15), (CHARGING_WITH_POWER, 15), (STOPPED, 15), (RESTARTED, 15)])
+    metrics = _run(
+        [(CHARGING, 15), (CHARGING_WITH_POWER, 15), (STOPPED, 15, False), (RESTARTED, 15)]
+    )
 
     assert metrics[2].session_energy_kwh == pytest.approx(0.18)
     assert metrics[2].last_session_energy_kwh is None  # a stop is not the end
@@ -178,7 +187,7 @@ def test_a_stop_inside_the_session_adds_its_energy_and_keeps_it_open():
 
 
 def test_the_session_closes_on_unplug_and_is_repeated_until_the_next_one():
-    rows = [(CHARGING, 15)] * 2 + [(STOPPED, 15), (RESTARTED, 15), (RESTARTED, 15)]
+    rows = [(CHARGING, 15)] * 2 + [(STOPPED, 15, False), (RESTARTED, 15), (RESTARTED, 15)]
     rows += [(UNPLUGGED, 15), (UNPLUGGED, 15), (UNPLUGGED, 15)]
     metrics = _run(rows)
 
@@ -207,6 +216,61 @@ def test_a_car_that_ends_its_own_charge_closes_the_session():
 
     assert metrics[1].status == "charged"
     assert metrics[1].last_session_energy_kwh == pytest.approx(0.18)
+
+
+def test_the_night_charge_of_110_closes_with_its_energy():
+    # The car reached its target: charger_end and DP 18 off, DP 1 moved in steps
+    # during the charge, DP 25 holds the session at the end, then resets to 0.
+    step = {**CHARGING_WITH_POWER, "25": 0}
+    rows = [(step, 15), ({**step, "1": 3910 + 169}, 1800), ({**step, "1": 3910 + 338}, 1800)]
+    ended = {**step, "1": 3910 + 788, "3": "charger_end", "5": 0, "9": 0, "18": False, "25": 788}
+    rows += [(ended, 15), (ended, 15), ({**ended, "25": 0}, 21600)]
+
+    metrics = _run(rows)
+
+    assert metrics[2].session_energy_kwh == pytest.approx(3.38)
+    assert metrics[3].status == "charged"
+    assert metrics[3].last_session_energy_kwh == pytest.approx(7.88)
+    # Repeated on later polls, and DP 25 resetting to 0 changes nothing.
+    assert metrics[4].last_session_energy_kwh == pytest.approx(7.88)
+    assert metrics[5].last_session_energy_kwh == pytest.approx(7.88)
+
+
+def test_a_stop_sent_by_the_integration_reads_paused_and_keeps_the_session_open():
+    metrics = _run(
+        [
+            (CHARGING, 15, None),
+            (CHARGING, 15, False),  # the stop is written, DP 3 has not moved yet
+            (STOPPED, 15, None),
+            (STOPPED, 15, None),
+            (CHARGING, 15, True),  # restarted
+            (CHARGING, 15, None),
+        ]
+    )
+
+    assert [m.status for m in metrics] == [
+        "charging",
+        "charging",
+        "paused",
+        "paused",
+        "charging",
+        "charging",
+    ]
+    assert all(m.last_session_energy_kwh is None for m in metrics)
+
+
+def test_the_stop_is_over_once_the_charger_has_moved_on():
+    metrics = _run(
+        [
+            (CHARGING, 15, None),
+            (STOPPED, 15, False),
+            (CHARGING, 15, None),
+            (STOPPED, 15, None),  # the car ends its own charge, not our stop
+        ]
+    )
+
+    assert [m.status for m in metrics] == ["charging", "paused", "charging", "charged"]
+    assert metrics[3].last_session_energy_kwh == pytest.approx(0.18)
 
 
 def test_a_gap_longer_than_a_stall_is_not_counted_as_charging_time():
@@ -285,6 +349,24 @@ def test_start_and_stop_write_the_bool_on_dp18(enabled):
 
     assert asyncio.run(client.async_set_charge_enabled(enabled)) is True
     assert client._device.set_calls == [("18", enabled)]
+
+
+def test_a_stop_through_the_client_reads_paused_then_a_start_clears_it():
+    client = _client(STOPPED)
+
+    assert asyncio.run(client.async_set_charge_enabled(False)) is True
+    assert asyncio.run(client.async_get_metrics()).status == "paused"
+    assert asyncio.run(client.async_set_charge_enabled(True)) is True
+    client._device._dps = dict(CHARGING)
+    assert asyncio.run(client.async_get_metrics()).status == "charging"
+
+
+def test_a_stop_that_is_not_accepted_does_not_change_the_reading():
+    client = _client(STOPPED)
+    client._device.set_value = lambda dp, value: {"Error": "Check device key", "Err": "914"}
+
+    assert asyncio.run(client.async_set_charge_enabled(False)) is False
+    assert asyncio.run(client.async_get_metrics()).status == "charged"
 
 
 def test_the_setpoint_goes_to_dp4():
