@@ -133,6 +133,11 @@ CONF_SELF_CONSUMPTION_PRICE = "self_consumption_price"
 # wired to a smaller breaker. 0 means "no override", i.e. trust the charger.
 CONF_MAX_CHARGE_CURRENT_A = "max_charge_current_a"
 CONF_MIN_CHARGE_CURRENT_A = "min_charge_current_a"
+# A second, softer ceiling that the "Maximum current (comfort)" number entity writes
+# at runtime (#137): a slower overnight charge, or room for other heavy loads. It
+# narrows what the circuit rating above already allows and can never widen it. Absent
+# (or 0) means no extra limit.
+CONF_MAX_COMFORT_CURRENT_A = "max_comfort_current_a"
 # How many phases the charger is wired on. One current setpoint applies to
 # every phase, so this scales every watts<->amps conversion the surplus
 # regulator and the load/inverter caps do (#41) -- a fixed choice, not a free
@@ -223,6 +228,7 @@ LIVE_APPLIABLE_OPTION_KEYS: frozenset[str] = frozenset(
         CONF_SURPLUS_CHARGE_IN_OFF_PEAK,
         CONF_SURPLUS_HOLD_FROM_BATTERY,
         CONF_STOP_RESENDING_UNANSWERED_START,
+        CONF_MAX_COMFORT_CURRENT_A,
     }
 )
 

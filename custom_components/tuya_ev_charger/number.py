@@ -21,6 +21,7 @@ from .const import (
     CARD_ROLE_INDEX,
     CARD_ROLE_SURPLUS_START_THRESHOLD,
     CARD_ROLE_SURPLUS_STOP_THRESHOLD,
+    CONF_MAX_COMFORT_CURRENT_A,
     CONF_SURPLUS_BATTERY_SOC_HIGH_THRESHOLD_PCT,
     CONF_SURPLUS_BATTERY_SOC_LOW_THRESHOLD_PCT,
     CONF_SURPLUS_BATTERY_SOC_THRESHOLD_PCT,
@@ -55,6 +56,16 @@ CURRENT_SETPOINT_DESCRIPTION = NumberEntityDescription(
     native_max_value=float(max(ALLOWED_CURRENTS)),
     native_step=1.0,
     mode=NumberMode.SLIDER,
+)
+
+
+MAX_COMFORT_CURRENT_DESCRIPTION = NumberEntityDescription(
+    key="max_comfort_current",
+    translation_key="max_comfort_current",
+    native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+    native_step=1.0,
+    mode=NumberMode.SLIDER,
+    entity_category=EntityCategory.CONFIG,
 )
 
 
@@ -137,7 +148,10 @@ async def async_setup_entry(
 ) -> None:
     _ = hass
     runtime_data: TuyaEVChargerRuntimeData = entry.runtime_data
-    entities: list[NumberEntity] = [TuyaEVChargerCurrentNumber(entry, runtime_data)]
+    entities: list[NumberEntity] = [
+        TuyaEVChargerCurrentNumber(entry, runtime_data),
+        TuyaEVChargerMaxComfortCurrentNumber(entry, runtime_data),
+    ]
     entities.extend(
         TuyaEVChargerSurplusOptionNumber(entry, runtime_data, description)
         for description in SURPLUS_OPTION_NUMBER_DESCRIPTIONS
@@ -202,6 +216,76 @@ class TuyaEVChargerCurrentNumber(TuyaEVChargerEntity, NumberEntity):
 
     def _allowed_currents(self) -> tuple[int, ...]:
         return allowed_currents(self.coordinator.data, self._entry.options)
+
+
+class TuyaEVChargerMaxComfortCurrentNumber(TuyaEVChargerEntity, NumberEntity):
+    """A runtime ceiling under the circuit rating, for a slower or lighter charge (#137).
+
+    The circuit rating (the ``max_charge_current_a`` option) stays the safety limit and
+    is only changed in the options flow. This number is chosen between the charger's
+    lowest current and that limit, so it can never go above it. It is kept in the
+    config entry's options, so it survives a restart, and every consumer of the current
+    ladder (``number.charge_current``, the surplus and protection regulation, force
+    charge) stays under it. At the top of the range it is cleared, which means "no
+    extra limit": a circuit rating raised later then raises it too.
+    """
+
+    entity_description = MAX_COMFORT_CURRENT_DESCRIPTION
+
+    def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
+        super().__init__(entry=entry, runtime_data=runtime_data)
+        self._attr_unique_id = f"{runtime_data.identity}_max_comfort_current"
+
+    def _range(self) -> tuple[int, ...]:
+        """What the charger and the circuit allow, before the comfort ceiling."""
+        return allowed_currents(self.coordinator.data, self._entry.options, comfort_limit=False)
+
+    @property
+    def native_min_value(self) -> float:
+        return float(min(self._range()))
+
+    @property
+    def native_max_value(self) -> float:
+        return float(max(self._range()))
+
+    @property
+    def native_value(self) -> float:
+        top = max(self._range())
+        try:
+            comfort = int(self._entry.options.get(CONF_MAX_COMFORT_CURRENT_A) or 0)
+        except (TypeError, ValueError):
+            comfort = 0
+        if comfort <= 0:
+            return float(top)
+        return float(max(min(self._range()), min(comfort, top)))
+
+    async def async_set_native_value(self, value: float) -> None:
+        limit = round(value)
+        offered = self._range()
+        if not min(offered) <= limit <= max(offered):
+            raise charger_error("unsupported_current", amperage=limit, allowed=offered)
+
+        new_options = dict(self._entry.options)
+        if limit >= max(offered):
+            new_options.pop(CONF_MAX_COMFORT_CURRENT_A, None)
+        else:
+            new_options[CONF_MAX_COMFORT_CURRENT_A] = limit
+        if new_options != dict(self._entry.options):
+            self.hass.config_entries.async_update_entry(self._entry, options=new_options)
+
+        # Lowering the ceiling must also lower a current already above it: nothing
+        # else does when no regulation is running.
+        data = self.coordinator.data
+        if data is not None and data.current_target is not None:
+            target = max(allowed_currents(data, self._entry.options))
+            if data.current_target > target:
+                success = await self._runtime_data.client.async_set_charge_current(
+                    target, max_current=data.max_current_cfg
+                )
+                if not success:
+                    raise charger_error("set_current_failed")
+                await self.coordinator.async_request_refresh()
+        self.async_write_ha_state()
 
 
 class TuyaEVChargerSurplusOptionNumber(TuyaEVChargerEntity, NumberEntity):

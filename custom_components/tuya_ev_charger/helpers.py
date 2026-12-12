@@ -8,6 +8,7 @@ from .const import (
     ALLOWED_CURRENTS,
     CONF_CONTINUOUS_CURRENT,
     CONF_MAX_CHARGE_CURRENT_A,
+    CONF_MAX_COMFORT_CURRENT_A,
     CONF_MIN_CHARGE_CURRENT_A,
     DEFAULT_CONTINUOUS_CURRENT,
     DEFAULT_MAX_CHARGE_CURRENT_A,
@@ -16,8 +17,17 @@ from .const import (
 
 
 def allowed_currents(
-    data: EVMetrics | None, options: Mapping[str, Any] | None = None
+    data: EVMetrics | None,
+    options: Mapping[str, Any] | None = None,
+    *,
+    comfort_limit: bool = True,
 ) -> tuple[int, ...]:
+    """The currents the charger may be set to, narrowed by every limit.
+
+    ``comfort_limit=False`` leaves out the runtime comfort ceiling (#137): it gives
+    the range that ceiling is chosen from, i.e. what the charger and the circuit
+    allow.
+    """
     min_current = min(ALLOWED_CURRENTS)
     max_current = max(ALLOWED_CURRENTS)
 
@@ -52,7 +62,9 @@ def allowed_currents(
         if data is not None and data.max_current_cfg is not None:
             max_current = min(max_current, data.max_current_cfg)
 
-        return _apply_installation_limits(tuple(range(min_current, max_current + 1)), options)
+        return _apply_installation_limits(
+            tuple(range(min_current, max_current + 1)), options, comfort_limit
+        )
 
     if data is not None and data.adjust_current_options:
         opts = tuple(
@@ -65,14 +77,17 @@ def allowed_currents(
             )
         )
         if opts:
-            return _apply_installation_limits(opts, options)
+            return _apply_installation_limits(opts, options, comfort_limit)
 
-    return _apply_installation_limits(tuple(range(min_current, max_current + 1)), options)
+    return _apply_installation_limits(
+        tuple(range(min_current, max_current + 1)), options, comfort_limit
+    )
 
 
 def _apply_installation_limits(
     currents: tuple[int, ...],
     options: Mapping[str, Any] | None,
+    comfort_limit: bool = True,
 ) -> tuple[int, ...]:
     """Narrow the offered currents to what the wiring can actually carry.
 
@@ -90,6 +105,12 @@ def _apply_installation_limits(
         return currents
 
     ceiling = _positive_int(options.get(CONF_MAX_CHARGE_CURRENT_A), DEFAULT_MAX_CHARGE_CURRENT_A)
+    if comfort_limit:
+        # The comfort ceiling only ever lowers the circuit rating, so a stale value
+        # above a rating lowered since is harmless.
+        comfort = _positive_int(options.get(CONF_MAX_COMFORT_CURRENT_A), 0)
+        if comfort > 0:
+            ceiling = min(ceiling, comfort) if ceiling > 0 else comfort
     floor = _positive_int(options.get(CONF_MIN_CHARGE_CURRENT_A), DEFAULT_MIN_CHARGE_CURRENT_A)
 
     limited = currents

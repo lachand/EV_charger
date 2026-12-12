@@ -380,6 +380,9 @@
       "charge_current": {
         "name": "Consigne d'intensite"
       },
+      "max_comfort_current": {
+        "name": "Intensite maximale (confort)"
+      },
       "surplus_battery_soc_high_threshold_pct": {
         "name": "Seuil haut batterie surplus"
       },

@@ -178,6 +178,16 @@ list, so nothing can widen it afterwards.
 **Minimum charging current** raises the floor, for cars that refuse to start
 below 8 A.
 
+For a lower limit *for now* (a slower overnight charge, room for other heavy loads),
+use the **Maximum current (comfort)** number entity (`number.<charger>_max_comfort_current`,
+in the device's configuration section). It ranges from the charger's lowest current up
+to the circuit rating above, never over it, so it is safe to put on a dashboard or drive
+from an automation. Everything that writes a current stays under it: `number.charge_current`,
+surplus regulation, *Regulating on the protection limits alone* and `force_charge_for`;
+lowering it during a charge brings the running current down to it. It is kept across
+restarts, and putting it back at the top of its range removes the extra limit. Changing it
+does not reload the integration.
+
 Unlike load balancing below, this needs no grid sensor: it is a fixed property
 of your wiring, not a live measurement.
 
@@ -521,7 +531,7 @@ chargers that sensor is created disabled.
 (`surplus_raw_w`, `surplus_effective_w`, `surplus_target_current_a`,
 `surplus_battery_discharge_over_limit_w`, `surplus_last_decision_reason`).
 
-**Number** — `charge_current`, surplus thresholds, battery thresholds.
+**Number** — `charge_current`, `max_comfort_current`, surplus thresholds, battery thresholds.
 **Switch** — `charge_session`, `nfc_enabled`, `surplus_mode`, `schedule_enabled`.
 **Select** — `surplus_profile`, `plug_in_action`, `active_vehicle` (when
 `vehicles` is set).
