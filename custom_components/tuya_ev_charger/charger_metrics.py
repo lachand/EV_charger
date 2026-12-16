@@ -24,6 +24,7 @@ from .const import (
     FEYREE_DP_CURRENT_L1,
     FEYREE_DP_CURRENT_L2,
     FEYREE_DP_CURRENT_L3,
+    FEYREE_DP_POWER_TOTAL,
     FEYREE_DP_SESSION_ENERGY,
     FEYREE_DP_TEMPERATURE,
     FEYREE_DP_VOLTAGE_L1,
@@ -369,12 +370,28 @@ FEYREE_STATUS_MAP: dict[str, str] = {
 }
 
 
+# A mains voltage read in tenths is above 1000 (2360 for 236 V); below that it is already in
+# whole volts. A charger cannot be measuring 39 V, so the two cannot be confused (#136).
+_FEYREE_TENTHS_FLOOR = 1000.0
+
+
+def _feyree_voltage_v(raw: float | None) -> float:
+    if raw is None:
+        return 0.0
+    return raw / 10.0 if raw >= _FEYREE_TENTHS_FLOOR else raw
+
+
 def decode_feyree_metrics(dps: dict[str, Any], dp: DPProfile) -> EVMetrics:
     """Decode a Feyree charger's scalar DPs into ``EVMetrics`` (#98).
 
     Voltages and currents arrive per phase in tenths (DP 102-107); total power
     comes in tenths of a kW (DP 109) but quantised, so per-phase power is
-    derived from V x A like the DP 102 path and summed. Session energy is in
+    derived from V x A like the DP 102 path and summed. Two variants differ from
+    the first report (#136): a voltage below 1000 is already in whole volts (the
+    Kolanky F4-11KWAPP5M reads 392 for a 400 V line), and a unit that reports a
+    single phase's V and A on a three-phase supply cannot give its total power
+    from them, so DP 109 stands for it (3.8 kW, where V x A reads 0.22 kW).
+    Session energy is in
     tenths of a kWh (DP 112), temperature in tenths of a degree (DP 110).
     DP 124 is a transient command enum that falls back to WaitOperation, so
     the charge state comes from the DP 101 string; like the other firmwares,
@@ -397,7 +414,7 @@ def decode_feyree_metrics(dps: dict[str, Any], dp: DPProfile) -> EVMetrics:
         raw_current = _coerce_optional_float(dps.get(current_dp))
         if raw_voltage is None and raw_current is None:
             continue
-        voltage = (raw_voltage or 0.0) / 10.0
+        voltage = _feyree_voltage_v(raw_voltage)
         current = (raw_current or 0.0) / 10.0 if charging else 0.0
         if name != "L1" and voltage == 0.0 and current == 0.0:
             # Phase not wired on this model.
@@ -410,6 +427,11 @@ def decode_feyree_metrics(dps: dict[str, Any], dp: DPProfile) -> EVMetrics:
             raw_power=power,
         )
     l1 = phases.get("L1")
+    total_power = round(sum(phase.power for phase in phases.values()), 3)
+    reported_power = _coerce_optional_float(dps.get(FEYREE_DP_POWER_TOTAL))
+    if charging and reported_power is not None and len(phases) < 3:
+        # Fewer than three phases measured: V x A misses the others.
+        total_power = round(reported_power / 10.0, 3)
 
     energy = _coerce_optional_float(dps.get(FEYREE_DP_SESSION_ENERGY))
     raw_temperature = _coerce_optional_float(dps.get(FEYREE_DP_TEMPERATURE))
@@ -419,7 +441,7 @@ def decode_feyree_metrics(dps: dict[str, Any], dp: DPProfile) -> EVMetrics:
         current_l1=l1.current if l1 else 0.0,
         power_l1=l1.power if l1 else 0.0,
         phases=phases,
-        total_power=round(sum(phase.power for phase in phases.values()), 3),
+        total_power=total_power,
         session_energy_kwh=round(energy / 10.0, 2) if energy is not None else None,
         session_duration_s=None,
         last_session_energy_kwh=None,

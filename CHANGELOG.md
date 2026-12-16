@@ -7,6 +7,15 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- **Kolanky F4-11KWAPP5M on `feyree_v1`: voltage and power are right (#136).** This 400 V
+  three-phase box reports its voltage in whole volts (DP 102 = 392) where the Feyree reads tenths
+  (2360 for 236 V), so it showed 39.2 V; a voltage below 1000 is now taken as whole volts. It
+  also reports a single phase's voltage and current, so V x A gave 0.22 kW for a 3.8 kW draw:
+  when fewer than three phases report, the total power is the charger's own reading (DP 109).
+  Three-phase Feyree boxes that report all phases are unchanged.
+
 ## 2.29.0-beta11
 
 Pre-release: HACS offers it only with beta versions enabled.

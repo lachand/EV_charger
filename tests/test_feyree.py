@@ -140,10 +140,11 @@ def test_max_current_is_none_without_dp_113():
 
 
 def test_a_single_phase_model_omits_unwired_phases():
-    m = _decode({**CHARGING, "103": 0, "104": 0, "106": 0, "107": 0})
+    # A real single-phase unit's DP 109 agrees with V x A (3.5 kW), so either source gives it.
+    m = _decode({**CHARGING, "103": 0, "104": 0, "106": 0, "107": 0, "109": 35})
 
     assert set(m.phases) == {"L1"}
-    assert m.total_power == pytest.approx(236.0 * 14.7 / 1000, abs=1e-3)
+    assert m.total_power == pytest.approx(3.5, abs=0.05)
 
 
 def test_fault_bits_are_named():
@@ -157,7 +158,8 @@ def test_a_read_without_metering_dps_has_no_phases():
 
     assert m.phases == {}
     assert m.voltage_l1 == 0.0
-    assert m.total_power == 0.0
+    # No phase to derive from: the charger's own total (DP 109, 10.3 kW) is all there is (#136).
+    assert m.total_power == pytest.approx(10.3)
     assert m.status == "charging"  # the DP 101 string still drives the state
 
 
@@ -222,3 +224,55 @@ def test_the_setpoint_goes_to_dp114():
 
     assert asyncio.run(client.async_set_charge_current(10)) is True
     assert client._device.set_calls == [("114", 10)]
+
+
+# --- the Kolanky F4-11KWAPP5M variant (#136) ---------------------------------
+# A 400 V three-phase box that reports whole volts on DP 102 and a single phase's
+# current on DP 105, with the true total power on DP 109 (38 -> 3.8 kW).
+KOLANKY_CHARGING = {
+    "101": "charing",
+    "102": 392,
+    "105": 56,
+    "109": 38,
+    "112": 5,
+    "124": "OpenCharging",
+}
+KOLANKY_IDLE = {"101": "connect", "102": 388, "105": 0, "109": 0, "112": 4, "124": "WaitOperation"}
+
+
+def test_a_voltage_in_whole_volts_is_not_divided_by_ten():
+    m = _decode(KOLANKY_CHARGING)
+
+    assert m.voltage_l1 == pytest.approx(392.0)
+    assert m.current_l1 == pytest.approx(5.6)
+    assert set(m.phases) == {"L1"}
+
+
+def test_the_total_power_comes_from_dp_109_when_fewer_than_three_phases_report():
+    """392 V x 5.6 A is 2.2 kW on one phase; the box draws 3.8 kW on three."""
+    m = _decode(KOLANKY_CHARGING)
+
+    assert m.total_power == pytest.approx(3.8)
+
+
+def test_the_idle_kolanky_reads_zero_power_and_keeps_its_voltage():
+    m = _decode(KOLANKY_IDLE)
+
+    assert m.voltage_l1 == pytest.approx(388.0)
+    assert m.current_l1 == 0.0
+    assert m.total_power == 0.0
+
+
+def test_without_dp_109_the_total_is_still_derived_from_the_phases():
+    dps = {k: v for k, v in KOLANKY_CHARGING.items() if k != "109"}
+
+    assert _decode(dps).total_power == pytest.approx(392.0 * 5.6 / 1000, abs=1e-3)
+
+
+def test_three_reporting_phases_keep_the_derived_power_over_the_quantised_dp_109():
+    """The #98 box: DP 109 reads 103 (10.3 kW), V x A gives the finer 10.378 kW."""
+    assert _decode(CHARGING).total_power == pytest.approx(10.378, abs=1e-3)
+
+
+def test_a_dp_109_reading_is_ignored_while_not_charging():
+    assert _decode({**KOLANKY_CHARGING, "101": "connect"}).total_power == 0.0

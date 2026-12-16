@@ -550,13 +550,15 @@ QCCDZ_FAULT_LABELS: tuple[str, ...] = (
 # of a kWh, temperature in tenths of a degree.
 FEYREE_DP_FAULT = "10"  # fault bitmap, same layout as the qccdz DP 10
 FEYREE_DP_STATUS = "101"  # enum string: "charing", "no_connet", "connect", ...
-FEYREE_DP_VOLTAGE_L1 = "102"  # 0.1 V
+FEYREE_DP_VOLTAGE_L1 = "102"  # 0.1 V (whole volts on the Kolanky variant, #136)
 FEYREE_DP_VOLTAGE_L2 = "103"
 FEYREE_DP_VOLTAGE_L3 = "104"
 FEYREE_DP_CURRENT_L1 = "105"  # 0.1 A
 FEYREE_DP_CURRENT_L2 = "106"
 FEYREE_DP_CURRENT_L3 = "107"
-FEYREE_DP_POWER_TOTAL = "109"  # 0.1 kW, quantised -- phases are derived instead
+FEYREE_DP_POWER_TOTAL = (
+    "109"  # 0.1 kW, quantised -- phases are derived, unless fewer than three report
+)
 FEYREE_DP_TEMPERATURE = "110"  # 0.1 °C
 FEYREE_DP_SESSION_ENERGY = "112"  # 0.1 kWh
 FEYREE_DP_MAX_CURRENT_CFG = "113"  # string like "Max16A"
