@@ -7,7 +7,7 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
-## Unreleased
+## 2.29.0-beta12
 
 - **Kolanky F4-11KWAPP5M on `feyree_v1`: voltage and power are right (#136).** This 400 V
   three-phase box reports its voltage in whole volts (DP 102 = 392) where the Feyree reads tenths
