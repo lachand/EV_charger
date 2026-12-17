@@ -112,6 +112,20 @@
       ]
     },
     {
+      "charger": "Kolanky F4-11KWAPP5M, 11 kW three-phase",
+      "tuya_reference": "`qccdz`, product id `7bvgooyjhiua1yyq`",
+      "firmware": null,
+      "profiles": [
+        "feyree_v1"
+      ],
+      "status": "reported",
+      "works": "Voltage (whole volts) and current of one phase, total power from DP 109, energy, setpoint, start/stop",
+      "limits": "Reports a single phase's voltage and current only, so the other two are not shown; the total power is the charger's own reading, in steps of 0.1 kW",
+      "refs": [
+        "#136"
+      ]
+    },
+    {
       "charger": "AFYEEV single-phase charger, 16 A",
       "tuya_reference": "DP 3 `charger_*` states, DP 4, DP 18; no DP 102",
       "firmware": "2.0.0",
