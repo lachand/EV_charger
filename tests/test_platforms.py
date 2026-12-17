@@ -429,6 +429,13 @@ def test_the_current_number_is_empty_before_the_first_poll():
     assert number.native_value is None
 
 
+def _option_numbers(entry):
+    """The surplus option numbers: every number but the setpoint and the comfort ceiling."""
+    from tuya_ev_charger.number import TuyaEVChargerSurplusOptionNumber
+
+    return [n for n in _setup("number", entry) if isinstance(n, TuyaEVChargerSurplusOptionNumber)]
+
+
 def test_every_option_number_reads_its_stored_value_or_its_default():
     options = {
         "surplus_start_threshold_w": 2000,
@@ -437,8 +444,8 @@ def test_every_option_number_reads_its_stored_value_or_its_default():
         "surplus_battery_soc_low_threshold_pct": 50,
         "surplus_max_battery_discharge_for_ev_w": 800,
     }
-    numbers = _setup("number", _entry(options, _runtime()))
-    values = {n.entity_description.option_key: n.native_value for n in numbers[1:]}
+    numbers = _option_numbers(_entry(options, _runtime()))
+    values = {n.entity_description.option_key: n.native_value for n in numbers}
 
     assert values["surplus_start_threshold_w"] == 2000.0
     assert values["surplus_stop_threshold_w"] == 1500.0
@@ -448,14 +455,14 @@ def test_every_option_number_reads_its_stored_value_or_its_default():
 
 
 def test_option_numbers_advertise_their_own_bounds():
-    for number in _setup("number", _entry(None, _runtime()))[1:]:
+    for number in _option_numbers(_entry(None, _runtime())):
         assert number.native_min_value == float(number.entity_description.option_min)
         assert number.native_max_value == float(number.entity_description.option_max)
         assert number.native_min_value < number.native_max_value
 
 
 def test_a_non_integer_option_value_is_refused():
-    number = _setup("number", _entry(None, _runtime()))[1]
+    number = _option_numbers(_entry(None, _runtime()))[0]
 
     with pytest.raises(Exception, match="integer_required"):
         asyncio.run(number.async_set_native_value(10.5))

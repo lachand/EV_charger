@@ -154,3 +154,39 @@ def test_apply_settings_rereads_the_snapshot():
 
     assert controller._settings.mode_enabled is True
     assert "options_updated" in hass.scheduled
+
+
+def test_the_comfort_ceiling_applies_in_place_when_set_and_when_cleared():
+    """#137: the number entity writes it at runtime; a reload would drop the charger's
+    connection every time the slider moves."""
+    import tuya_ev_charger as integration
+
+    rd = _runtime(_BASE)
+    hass = _Hass()
+
+    asyncio.run(
+        integration._async_update_listener(
+            hass, _entry({**_BASE, "max_comfort_current_a": 12}, runtime_data=rd)
+        )
+    )
+    assert hass.reloaded == []
+    assert rd.solar_surplus_controller.applied == 1
+    assert rd.options_snapshot["max_comfort_current_a"] == 12
+
+    asyncio.run(integration._async_update_listener(hass, _entry(_BASE, runtime_data=rd)))
+    assert hass.reloaded == []
+    assert rd.solar_surplus_controller.applied == 2
+    assert "max_comfort_current_a" not in rd.options_snapshot
+
+
+def test_the_circuit_rating_still_reloads():
+    import tuya_ev_charger as integration
+
+    rd = _runtime(_BASE)
+    hass = _Hass()
+    asyncio.run(
+        integration._async_update_listener(
+            hass, _entry({**_BASE, "max_charge_current_a": 16}, runtime_data=rd)
+        )
+    )
+    assert hass.reloaded == ["e1"]

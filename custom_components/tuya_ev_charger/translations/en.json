@@ -380,6 +380,9 @@
       "charge_current": {
         "name": "Current setpoint"
       },
+      "max_comfort_current": {
+        "name": "Maximum current (comfort)"
+      },
       "surplus_battery_soc_high_threshold_pct": {
         "name": "Surplus battery high threshold"
       },

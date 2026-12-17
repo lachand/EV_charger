@@ -15,6 +15,13 @@ published normally** and HACS offers them without enabling beta versions.
   also reports a single phase's voltage and current, so V x A gave 0.22 kW for a 3.8 kW draw:
   when fewer than three phases report, the total power is the charger's own reading (DP 109).
   Three-phase Feyree boxes that report all phases are unchanged.
+- **A *Maximum current (comfort)* number entity (#137).** A runtime ceiling under the circuit
+  rating, for a slower overnight charge or room for other heavy loads, without opening the
+  options flow and without switching the regulation off. It ranges from the charger's lowest
+  current to the circuit rating (`max_charge_current_a`, still set in the options flow and
+  never raised by it), is kept across restarts, and bounds `number.charge_current`, the surplus
+  and protection regulation and `force_charge_for`. Lowering it during a charge brings the
+  running current down to it. Changing it does not reload the integration.
 
 ## 2.29.0-beta11
 

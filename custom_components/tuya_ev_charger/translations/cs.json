@@ -380,6 +380,9 @@
       "charge_current": {
         "name": "Nastaven\u00fd proud"
       },
+      "max_comfort_current": {
+        "name": "Maximální proud (komfort)"
+      },
       "surplus_battery_soc_high_threshold_pct": {
         "name": "Horn\u00ed pr\u00e1h baterie pro p\u0159ebytek"
       },
