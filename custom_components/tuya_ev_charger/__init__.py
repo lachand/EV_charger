@@ -49,6 +49,7 @@ from .const import (
     SERVICE_FORCE_CHARGE_FOR,
     SERVICE_PAUSE_SURPLUS,
     SERVICE_PROFILE_ASSISTANT,
+    SERVICE_RECONNECT,
     SERVICE_RELEASE_CONNECTION,
     SERVICE_SET_SURPLUS_PROFILE,
     SERVICE_SET_VEHICLE_ENERGY,
@@ -79,6 +80,7 @@ from .surplus_profiles import (
 from .tuya_ev_charger import TuyaEVChargerClient
 from .vehicle_curves import VehicleChargeCurves
 from .vehicles import VehicleEnergyTracker, configured_vehicles
+from .wake import async_wake_charger
 
 LOGGER = logging.getLogger(__name__)
 
@@ -125,6 +127,7 @@ SERVICE_SET_SURPLUS_PROFILE_SCHEMA = vol.Schema(
     }
 )
 
+SERVICE_RECONNECT_SCHEMA = vol.Schema({vol.Optional(SERVICE_DATA_ENTRY_ID): str})
 SERVICE_RELEASE_CONNECTION_SCHEMA = vol.Schema(
     {
         vol.Optional(SERVICE_DATA_ENTRY_ID): str,
@@ -612,6 +615,14 @@ def _register_services(hass: HomeAssistant) -> None:
             notification_id=f"{DOMAIN}_{entry.entry_id}_dry_run_surplus",
         )
 
+    async def _handle_reconnect(call: ServiceCall) -> None:
+        # Unlike the other services this one has to reach an entry that is not loaded:
+        # a charger that is off leaves its entry waiting for a retry, and that is the
+        # entry to wake.
+        entry = _resolve_any_entry_from_call(hass, call)
+        result = async_wake_charger(hass, entry)
+        LOGGER.debug("Reconnect requested for %s: %s", entry.title, result)
+
     async def _handle_release_connection(call: ServiceCall) -> None:
         entry = _resolve_entry_from_call(hass, call)
         runtime_data: TuyaEVChargerRuntimeData = entry.runtime_data
@@ -621,6 +632,12 @@ def _register_services(hass: HomeAssistant) -> None:
             return
         await runtime_data.coordinator.async_release_connection(duration_s=minutes * 60)
 
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_RECONNECT,
+        _handle_reconnect,
+        schema=SERVICE_RECONNECT_SCHEMA,
+    )
     hass.services.async_register(
         DOMAIN,
         SERVICE_RELEASE_CONNECTION,
@@ -639,6 +656,22 @@ def _register_services(hass: HomeAssistant) -> None:
         _handle_set_vehicle_energy,
         schema=SERVICE_SET_VEHICLE_ENERGY_SCHEMA,
     )
+
+
+def _resolve_any_entry_from_call(hass: HomeAssistant, call: ServiceCall) -> ConfigEntry:
+    """The entry a call names, loaded or not (a waiting entry has no runtime data)."""
+    entry_id = str(call.data.get(SERVICE_DATA_ENTRY_ID, "")).strip()
+    entries = hass.config_entries.async_entries(DOMAIN)
+    if entry_id:
+        for entry in entries:
+            if entry.entry_id == entry_id:
+                return entry
+        raise validation_error("entry_not_found", entry_id=entry_id)
+    if len(entries) == 1:
+        return entries[0]
+    if not entries:
+        raise validation_error("no_entries")
+    raise validation_error("multiple_entries", field=SERVICE_DATA_ENTRY_ID)
 
 
 def _resolve_entry_from_call(hass: HomeAssistant, call: ServiceCall) -> ConfigEntry:

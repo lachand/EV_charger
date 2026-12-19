@@ -41,6 +41,7 @@ from .profile_assistant import profile_for_new_entry
 from .tuya_ev_charger import (
     TuyaEVChargerClient,
 )
+from .wake import async_wake_charger
 
 LOGGER = logging.getLogger(__name__)
 
@@ -511,16 +512,11 @@ class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """A known charger just asked for an address: it is powering up, connect now (#143).
 
         A charger that is switched off when idle leaves its entry waiting for a retry
-        (Home Assistant backs the retries off up to minutes) or its coordinator
-        failing. Its DHCP request is the first sign of life, so use it instead of
-        waiting for the next scheduled attempt or reloading from an automation.
+        (Home Assistant spaces them up to 80 s apart) or its coordinator failing. Its
+        DHCP request is the first sign of life, so use it instead of waiting for the
+        next scheduled attempt or reloading from an automation.
         """
-        if getattr(entry, "state", None) is config_entries.ConfigEntryState.SETUP_RETRY:
-            self.hass.config_entries.async_schedule_reload(entry.entry_id)
-            return
-        coordinator = getattr(getattr(entry, "runtime_data", None), "coordinator", None)
-        if coordinator is not None and not coordinator.last_update_success:
-            self.hass.async_create_task(coordinator.async_request_refresh())
+        async_wake_charger(self.hass, entry)
 
     async def async_step_dhcp(
         self, discovery_info: DhcpServiceInfo

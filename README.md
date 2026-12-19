@@ -158,7 +158,11 @@ persisted — only if you configured cloud credentials.
 Home Assistant DHCP discovery is also declared, so a new lease can update the IP
 immediately when the charger's MAC is known. The same request wakes the integration: a charger
 that is switched off when idle is connected as soon as it powers up, instead of at the next
-retry Home Assistant schedules (which backs off to minutes), with no automation needed.
+retry Home Assistant schedules (at most 80 s later), with no automation needed.
+
+When the charger is on another network from Home Assistant (a VLAN), its DHCP request never
+arrives. Call [`reconnect`](#reconnect) from an automation instead, for example when a power
+sensor on the charger's line starts to read something.
 
 > Still, the most robust fix is a **DHCP reservation** on your router. Automatic
 > recovery is a safety net, not a substitute.
@@ -847,6 +851,32 @@ will not start** — it turns "it doesn't work" into a reproducible scenario.
 It is genuinely side-effect free: the regulation's timers are copied before the
 question is asked, so calling it cannot consume a start delay or nudge the solar
 forecast average.
+
+### `reconnect`
+
+Connects to the charger now instead of at the next retry. A charger that is switched off when idle
+leaves its entry waiting, and Home Assistant retries at most every 80 s; this skips the wait.
+
+```yaml
+action: tuya_ev_charger.reconnect
+data: {}   # entry_id is only needed with several chargers
+```
+
+It reloads an entry that is waiting for its charger, polls a loaded entry whose last poll failed,
+and does nothing when the charger is already connected, so it is safe to call repeatedly. Unlike
+the other actions it also reaches an entry that is not loaded.
+
+```yaml
+# Charger on its own VLAN, with a power sensor (a clamp) on its supply line.
+automation:
+  - alias: Connect the charger when it powers up
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.charger_line_power
+        above: 2
+    actions:
+      - action: tuya_ev_charger.reconnect
+```
 
 ### `release_connection`
 
