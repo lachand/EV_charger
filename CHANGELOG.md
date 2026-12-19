@@ -7,7 +7,9 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
-## Unreleased
+## 2.29.0-beta13
+
+Pre-release: HACS offers it only with beta versions enabled.
 
 - **The current number entities load on a Kolanky again (#136).** Its DP 113 reads
   `"0_Max16A"` and the figure before `Max` was taken as the limit, so the charger's maximum
