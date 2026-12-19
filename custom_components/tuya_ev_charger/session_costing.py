@@ -148,6 +148,13 @@ class SessionMeter:
     # energy the meter did not see (see `add_unsampled`).
     estimated: bool = False
     last_grid_price: float | None = None
+    # The cost of the sessions already closed. `clear` moves a session's cost here, so
+    # closed_cost + cost never drops: the figure a cost meter can integrate (#110).
+    closed_cost: float = 0.0
+
+    @property
+    def lifetime_cost(self) -> float:
+        return self.closed_cost + self.cost
 
     @property
     def grid_kwh(self) -> float:
@@ -159,6 +166,7 @@ class SessionMeter:
 
     def clear(self) -> None:
         """Start from zero, keeping the counter as the baseline."""
+        self.closed_cost += self.cost
         for name in _METER_TOTALS:
             setattr(self, name, 0.0)
         self.estimated = False
@@ -242,6 +250,7 @@ class SessionMeter:
         numbers = (
             meter.counter_kwh,
             meter.last_grid_price,
+            meter.closed_cost,
             *(getattr(meter, n) for n in _METER_TOTALS),
         )
         if not all(value is None or _is_number(value) for value in numbers):

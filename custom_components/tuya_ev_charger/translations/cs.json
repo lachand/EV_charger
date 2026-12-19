@@ -371,6 +371,9 @@
       "current_session_cost": {
         "name": "N\u00e1klady aktu\u00e1ln\u00ed relace"
       },
+      "total_cost": {
+        "name": "Celkov\u00e9 n\u00e1klady na nab\u00edjen\u00ed"
+      },
       "session_count": {
         "name": "Zaznamenan\u00e9 relace"
       },
@@ -619,7 +622,7 @@
       "message": "Tato hodnota mus\u00ed b\u00fdt cel\u00e9 \u010d\u00edslo."
     },
     "charge_start_failed": {
-      "message": "Nepoda\u0159ilo se spustit nab\u00edjec\u00ed relaci."
+      "message": "Nepoda\u0159ilo se spustit nab\u00edjec\u00ed relaci. Pokud je stav \u201e\u010dek\u00e1\u201c, auto mo\u017en\u00e1 ne\u017e\u00e1d\u00e1 proud a nab\u00edje\u010dka bez n\u011bj nenastartuje."
     },
     "charge_stop_failed": {
       "message": "Nepoda\u0159ilo se zastavit nab\u00edjec\u00ed relaci."

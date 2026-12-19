@@ -26,6 +26,18 @@ published normally** and HACS offers them without enabling beta versions.
   power sensors carry `estimated: true`. A power the charger does report is kept. It is an
   upper bound, not a measurement. The Andalung is in the compatibility table, and its capture
   is part of the real-device test corpus.
+- **New sensor: Total charging cost** (`sensor.total_cost`). A cost that only
+  grows (closed sessions plus the running one), for a `utility_meter` or the
+  Energy dashboard. *Current session cost* returns to 0 when a session is logged
+  and, on an AFYEEV charger whose counter moves in steps, the last step of a
+  session arrives on the same poll as its end: a monthly meter fed by the
+  current cost missed it (#110). It counts from the version that adds it.
+- AFYEEV: a stop sent from Home Assistant that the charger never followed no
+  longer makes the car's own end of a later session read *paused* (and keep the
+  last session cost back): the stop is forgotten after three minutes without an
+  end (#110).
+- The "Unable to start the charging session" message now says that a charger
+  in *waiting* does not start while the car is not asking for current (#110).
 
 ## 2.29.0
 

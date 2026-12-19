@@ -163,7 +163,7 @@ def _run(rows):
     for dps, gap, *command in rows:
         now += gap
         if command and command[0] is not None:
-            tracker.note_command(command[0])
+            tracker.note_command(command[0], now)
         out.append(tracker.apply(_decode(dps), dps, now))
     return out
 
@@ -453,3 +453,18 @@ def test_a_profile_without_a_state_dp_is_never_partial():
     first = {"101": 204, "150": 8, "152": 16}
     assert client._complete_partial_payload(first) == first
     assert client._complete_partial_payload({"150": 6}) == {"150": 6}
+
+
+def test_a_stop_that_the_charger_never_followed_does_not_turn_a_later_end_into_paused():
+    # The stop was sent while the car was not drawing (DP 3 never reached charger_end).
+    # Minutes later the car ends its own session: that is a charged session, not a stop
+    # of ours (#110: two micro-sessions that stayed "paused" and kept their cost back).
+    metrics = _run([(CHARGING, 15), (CHARGING, 15, False), (STOPPED, 400)])
+
+    assert metrics[2].status == "charged"
+
+
+def test_a_stop_that_reaches_the_charger_in_the_usual_delay_still_reads_paused():
+    metrics = _run([(CHARGING, 15), (CHARGING, 15, False), (STOPPED, 20)])
+
+    assert metrics[2].status == "paused"

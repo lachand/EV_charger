@@ -371,6 +371,9 @@
       "current_session_cost": {
         "name": "Current session cost"
       },
+      "total_cost": {
+        "name": "Total charging cost"
+      },
       "session_count": {
         "name": "Recorded sessions"
       },
@@ -619,7 +622,7 @@
       "message": "This value must be an integer."
     },
     "charge_start_failed": {
-      "message": "Unable to start the charging session."
+      "message": "Unable to start the charging session. If the status is \"waiting\", the car may not be asking for current, and the charger will not start without it."
     },
     "charge_stop_failed": {
       "message": "Unable to stop the charging session."
