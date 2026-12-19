@@ -11,7 +11,8 @@ Reading this file alone should be enough to resume without re-auditing the repo.
 
 ## Resume here
 
-- **Current version:** 2.26.2
+- **Current version:** 2.29.0. The detail below stops at 2.26.2: for 2.27 to 2.29 see `CHANGELOG.md`
+  (each release lists what changed, and README's *Upgrading* section what to check).
 - **Charge denied after a reboot (unreleased):** seen on a `depow_v2` unit: DP
   109 `IDLEINS` and DP 140 false while the car drew, DP 102 still updating.
   `charging_evidence.py` now believes the energy counter after two rises and
