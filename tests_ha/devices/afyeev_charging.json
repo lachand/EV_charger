@@ -1,0 +1,20 @@
+{
+  "name": "AFYEEV single phase, charging, firmware 2.0.0",
+  "profile": "afyeev_v1",
+  "source": "#110 (ahyear)",
+  "protocol_version": "3.5",
+  "dps": {
+    "1": 3910,
+    "3": "charger_charging",
+    "4": 16,
+    "5": 3,
+    "9": 3,
+    "10": 0,
+    "14": "charge_now",
+    "18": true,
+    "23": "2.0.0",
+    "24": 17,
+    "25": 1125,
+    "27": "online"
+  }
+}
