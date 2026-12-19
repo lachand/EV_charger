@@ -149,6 +149,8 @@ class EVMetrics:
     schedule_end: str | None
     # The charger's lifetime energy counter, for chargers that report one (AFYEEV DP 1).
     total_energy_kwh: float | None = None
+    # True when the power figures are an estimate (setpoint x voltage), not a reading.
+    power_estimated: bool = False
 
 
 def decode_metrics(dps: dict[str, Any], dp: DPProfile) -> EVMetrics:

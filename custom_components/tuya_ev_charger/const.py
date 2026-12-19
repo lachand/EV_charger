@@ -202,6 +202,7 @@ CONF_STOP_RESENDING_UNANSWERED_START = "stop_resending_unanswered_start"
 # (depow_v2 / generic_v1 after a reboot, #107). Off by default: not validated on
 # hardware yet.
 CONF_CHARGING_EVIDENCE_FROM_ENERGY = "charging_evidence_from_energy"
+CONF_ESTIMATE_POWER_FROM_SETPOINT = "estimate_power_from_setpoint"
 
 # Options the solar-surplus controller owns end to end: it re-reads them itself
 # on a config-entry update (`SolarSurplusController.async_apply_settings`), and
@@ -412,6 +413,7 @@ DEFAULT_SURPLUS_CHARGE_IN_OFF_PEAK = False
 DEFAULT_SURPLUS_HOLD_FROM_BATTERY = False
 DEFAULT_STOP_RESENDING_UNANSWERED_START = False
 DEFAULT_CHARGING_EVIDENCE_FROM_ENERGY = False
+DEFAULT_ESTIMATE_POWER_FROM_SETPOINT = False
 MIN_SURPLUS_THRESHOLD_W = 0
 MAX_SURPLUS_THRESHOLD_W = 22000
 MIN_SURPLUS_MAX_BATTERY_DISCHARGE_FOR_EV_W = 0
