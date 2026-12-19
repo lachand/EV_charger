@@ -560,12 +560,24 @@ def _feyree_do_charge(raw: Any) -> bool | None:
 
 
 def _feyree_max_current(raw: Any) -> int | None:
-    """DP 113 is a string like "Max16A"; the number is the hardware limit."""
+    """DP 113 names the hardware limit in a string: "Max16A", "0_Max16A" (#136).
+
+    The number after "Max" is the limit; some units prefix another figure
+    ("0_Max16A"), so the first number in the text is not reliable. Without a "Max"
+    the last number is used. A limit of zero or less is not a limit.
+    """
     text = _coerce_optional_text(raw)
     if text is None:
         return None
-    match = re.search(r"(\d+)", text)
-    return int(match.group(1)) if match else None
+    match = re.search(r"max\D*(\d+)", text, re.IGNORECASE)
+    if match is None:
+        numbers = re.findall(r"\d+", text)
+        if not numbers:
+            return None
+        value = int(numbers[-1])
+    else:
+        value = int(match.group(1))
+    return value if value > 0 else None
 
 
 def _qccdz_fault_text(raw_value: Any) -> str | None:

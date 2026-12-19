@@ -129,9 +129,37 @@ def test_do_charge_is_unknown_without_dp_124():
     assert _decode(dps).do_charge is None
 
 
-@pytest.mark.parametrize(("raw", "expected"), [("Max16A", 16), ("Max32A", 32), ("Max", None)])
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Max16A", 16),
+        ("Max32A", 32),
+        ("Max", None),
+        # The Kolanky F4-11KWAPP5M prefixes another figure (#136): the first number is
+        # not the limit.
+        ("0_Max16A", 16),
+        ("1_max32a", 32),
+        ("Max 16 A", 16),
+        # A limit of zero or less is not a limit; and without "Max" the last figure counts.
+        ("Max0A", None),
+        ("0", None),
+        ("16A", 16),
+        ("", None),
+        ("no figures here", None),
+    ],
+)
 def test_max_current_is_parsed_from_the_dp113_string(raw, expected):
     assert _decode({**CHARGING, "113": raw}).max_current_cfg == expected
+
+
+def test_a_kolanky_dp113_gives_a_usable_current_range():
+    """#136: "0_Max16A" read as 0 left no current to offer, and both current number
+    entities failed to load (min() of an empty range)."""
+    from tuya_ev_charger.helpers import allowed_currents
+
+    data = _decode({**CHARGING, "113": "0_Max16A", "114": 6, "115": 16})
+    assert data.max_current_cfg == 16
+    assert max(allowed_currents(data, {"continuous_current": True})) == 16
 
 
 def test_max_current_is_none_without_dp_113():
