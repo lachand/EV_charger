@@ -140,6 +140,20 @@
       ]
     },
     {
+      "charger": "Andalung portable charger, 16 A single phase",
+      "tuya_reference": "Same DP 3 `charger_*` layout as the AFYEEV; Tuya standard instruction set `work_state`, `charge_cur_set`, `switch`",
+      "firmware": "SW 1.6.6",
+      "profiles": [
+        "afyeev_v1"
+      ],
+      "status": "reported",
+      "works": "Start/stop, current setpoint, status, temperature",
+      "limits": "No voltage, no current, no energy counter, and the power DP (DP 9) stayed at 0 while the car drew 10 A in the first capture (the AFYEEV's takes about 90 s to move). The Tuya cloud's own specification lists none of them either. The \"Estimate the power from the current setpoint\" option shows the setpoint times 230 V while charging, flagged `estimated`. The charger reports `generic_v1` at setup: select `afyeev_v1` in the options",
+      "refs": [
+        "#139"
+      ]
+    },
+    {
       "charger": "depow_v2 charger, firmware 2.9.3",
       "tuya_reference": "DP 102 JSON blob",
       "firmware": "2.9.3",

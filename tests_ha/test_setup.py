@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -160,3 +162,58 @@ async def test_reconnect_wakes_an_entry_that_waits_for_its_charger(
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
+
+
+ANDALUNG_CHARGING: dict[str, Any] = {
+    "3": "charger_charging",
+    "4": 10,
+    "9": 0,
+    "10": 0,
+    "13": "controlpi_6v_pwm",
+    "14": "charge_now",
+    "18": True,
+    "23": "HW:1.0, SW:1.6.6",
+    "24": 25,
+    "27": "online",
+}
+
+
+async def _total_power(hass: HomeAssistant, entry: MockConfigEntry) -> Any:
+    (sensor,) = [
+        e
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.unique_id.endswith("_power_total")
+    ]
+    state = hass.states.get(sensor.entity_id)
+    assert state is not None
+    return state
+
+
+async def test_an_andalung_reports_no_power_unless_the_estimate_is_on(
+    hass: HomeAssistant, fake_charger: type[FakeDevice]
+) -> None:
+    """The charger's power DP stays at 0 while the car draws the setpoint (#139)."""
+    fake_charger.dps = dict(ANDALUNG_CHARGING)
+    entry = _entry("afyeev_v1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = await _total_power(hass, entry)
+    assert state.state == "0.0"
+    assert "estimated" not in state.attributes
+
+
+async def test_the_estimate_option_gives_setpoint_times_230_v_and_says_so(
+    hass: HomeAssistant, fake_charger: type[FakeDevice]
+) -> None:
+    fake_charger.dps = dict(ANDALUNG_CHARGING)
+    entry = _entry("afyeev_v1")
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options={"estimate_power_from_setpoint": True})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = await _total_power(hass, entry)
+    assert state.state == "2.3"
+    assert state.attributes["estimated"] is True

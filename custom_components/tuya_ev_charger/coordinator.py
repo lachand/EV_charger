@@ -23,6 +23,8 @@ from .const import (
     CONF_CLOUD_API_SECRET,
     CONF_CLOUD_REGION,
     CONF_DEVICE_ID,
+    CONF_ESTIMATE_POWER_FROM_SETPOINT,
+    CONF_INSTALLATION_PHASES,
     CONF_OFF_PEAK_PRICE,
     CONF_OFF_PEAK_WINDOWS,
     CONF_PEAK_PRICE,
@@ -31,6 +33,7 @@ from .const import (
     CONF_SELF_CONSUMPTION_SPLIT,
     DEFAULT_CHARGER_PROFILE,
     DEFAULT_CLOUD_REGION,
+    DEFAULT_ESTIMATE_POWER_FROM_SETPOINT,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     FAULT_DIAGNOSIS_COOLDOWN_SECONDS,
@@ -42,6 +45,7 @@ from .const import (
     ConnectionFault,
 )
 from .discovery import async_scan_devices_by_id
+from .estimated_power import with_estimated_power
 from .option_values import option_bool, option_float, option_text
 from .polling import poll_interval_s
 from .profile_assistant import match_builtin_profile
@@ -791,10 +795,20 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
 
     async def _async_fetch_metrics(self) -> EVMetrics | None:
         try:
-            return await self.client.async_get_metrics()
+            metrics = await self.client.async_get_metrics()
         except Exception as err:  # noqa: BLE001 - tinytuya can raise anything; a failed poll is handled by the caller
             LOGGER.debug("Charger poll failed: %s", err)
             return None
+        if metrics is None or not option_bool(
+            self.entry.options,
+            CONF_ESTIMATE_POWER_FROM_SETPOINT,
+            DEFAULT_ESTIMATE_POWER_FROM_SETPOINT,
+        ):
+            return metrics
+        phases = 3 if str(self.entry.options.get(CONF_INSTALLATION_PHASES, "1")) == "3" else 1
+        return with_estimated_power(
+            metrics, enabled=True, profile=self.client.dp_profile, phases=phases
+        )
 
     async def _async_try_rediscover_host(self) -> bool:
         """Relocate the charger when its IP changed.

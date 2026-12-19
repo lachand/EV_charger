@@ -18,6 +18,14 @@ published normally** and HACS offers them without enabling beta versions.
   the charger is already connected. Call it from an automation that watches the charger's power
   line, instead of reloading or disabling the integration. It works for an entry that is not
   loaded yet, which the other actions cannot reach.
+- **An optional estimated power for a charger that reports none (#139).** An Andalung
+  (`afyeev_v1` layout) has no voltage, no current and a power datapoint that stayed at 0 while
+  the car drew 10 A; the Tuya cloud's own specification lists none of them either. The new
+  option *Estimate the power from the current setpoint* (off by default) gives a charging
+  charger the setpoint times 230 V (times the installation's phases) instead of 0, and the
+  power sensors carry `estimated: true`. A power the charger does report is kept. It is an
+  upper bound, not a measurement. The Andalung is in the compatibility table, and its capture
+  is part of the real-device test corpus.
 
 ## 2.29.0
 

@@ -685,6 +685,9 @@ class TuyaEVChargerChargeCurveSensor(TuyaEVChargerEntity, SensorEntity):
         return {"curve": points}
 
 
+_POWER_KEYS = frozenset({"power_total", "power_l1"})
+
+
 class TuyaEVChargerSensor(TuyaEVChargerEntity, SensorEntity):
     entity_description: TuyaEVChargerSensorDescription
 
@@ -711,6 +714,14 @@ class TuyaEVChargerSensor(TuyaEVChargerEntity, SensorEntity):
         if data is None:
             return None
         return self.entity_description.value_fn(data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        data = self.coordinator.data
+        if data is not None and data.power_estimated and self.entity_description.key in _POWER_KEYS:
+            # The charger reports no power: this is the setpoint times the line voltage.
+            return {"estimated": True}
+        return None
 
 
 class TuyaEVChargerAlarmSensor(RestoreEntity, TuyaEVChargerSensor):
