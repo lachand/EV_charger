@@ -343,3 +343,34 @@ def test_the_meter_survives_a_round_trip_through_storage():
     assert restored == meter
     assert SessionMeter.from_stored(None) == SessionMeter()
     assert SessionMeter.from_stored({"cost": "x", "solar_kwh": -1}) == SessionMeter()
+
+
+def test_the_lifetime_cost_keeps_a_closed_session_and_never_goes_back():
+    """#110: the last step of a session lands on the poll that ends it."""
+    meter = _meter()
+    _feed(meter, 0.0)
+    _feed(meter, 5.0, grid_price=0.2)
+    before_end = meter.lifetime_cost
+    _feed(meter, 5.2, grid_price=0.2)  # the final increment, same poll as the end
+    meter.clear()
+
+    assert meter.cost == 0.0
+    assert meter.lifetime_cost == pytest.approx(1.04)
+    assert meter.lifetime_cost > before_end
+    _feed(meter, 0.5, grid_price=0.2)  # next session: the counter restarted
+    assert meter.lifetime_cost == pytest.approx(1.14)
+    _feed(meter, 1.5, grid_price=0.2)
+    assert meter.lifetime_cost == pytest.approx(1.34)
+
+
+def test_a_meter_saved_before_the_lifetime_cost_existed_still_loads():
+    from tuya_ev_charger.session_costing import SessionMeter
+
+    stored = _meter(cost=0.8, peak_kwh=4.0, counter_kwh=4.0).to_stored()
+    del stored["closed_cost"]
+
+    restored = SessionMeter.from_stored(stored)
+
+    assert restored.closed_cost == 0.0
+    assert restored.cost == pytest.approx(0.8)
+    assert SessionMeter.from_stored({"closed_cost": "x"}) == SessionMeter()

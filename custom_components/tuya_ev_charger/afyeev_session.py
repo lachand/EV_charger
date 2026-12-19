@@ -26,6 +26,7 @@ drawn before the restart is not counted.
 
 from __future__ import annotations
 
+import time
 from dataclasses import replace
 from typing import Any
 
@@ -33,6 +34,11 @@ from .charger_metrics import EVMetrics, afyeev_total_energy_kwh
 
 # A longer gap between two polls is a stall or a restart, not charging time.
 _MAX_POLL_GAP_S = 300.0
+
+# A stop the integration sent is read off DP 3 within seconds. One that has shown
+# nothing after this long was not followed by an end (the charger was not charging, or
+# it restarted), and must not turn the car's own end of a later session into "paused".
+_STOP_WINDOW_S = 180.0
 
 
 class AfyeevSessionTracker:
@@ -45,14 +51,16 @@ class AfyeevSessionTracker:
         self._record: tuple[float, int] | None = None
         self._stopped_by_us = False
         self._stop_seen = False
+        self._stop_sent_at = 0.0
 
-    def note_command(self, enabled: bool) -> None:
+    def note_command(self, enabled: bool, now: float | None = None) -> None:
         """Remember that the integration sent a stop (or a start) through DP 18."""
         self._stopped_by_us = not enabled
         self._stop_seen = False
+        self._stop_sent_at = time.time() if now is None else now
 
     def apply(self, metrics: EVMetrics, dps: dict[str, Any], now: float) -> EVMetrics:
-        metrics = self._hold_our_stop(metrics)
+        metrics = self._hold_our_stop(metrics, now)
         charging = metrics.status == "charging"
         if self._open and self._was_charging and self._last_poll is not None:
             gap = now - self._last_poll
@@ -94,9 +102,12 @@ class AfyeevSessionTracker:
             )
         return metrics
 
-    def _hold_our_stop(self, metrics: EVMetrics) -> EVMetrics:
+    def _hold_our_stop(self, metrics: EVMetrics, now: float) -> EVMetrics:
         """Read the charger's end-of-session word as paused after our own stop."""
         if not self._stopped_by_us:
+            return metrics
+        if not self._stop_seen and now - self._stop_sent_at > _STOP_WINDOW_S:
+            self._stopped_by_us = False
             return metrics
         if metrics.status == "charged":
             self._stop_seen = True

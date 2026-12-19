@@ -405,6 +405,7 @@ async def async_setup_entry(
     entities.append(TuyaEVChargerConnectionHealthSensor(entry, runtime_data))
     entities.append(TuyaEVChargerLastSessionCostSensor(entry, runtime_data))
     entities.append(TuyaEVChargerCurrentSessionCostSensor(entry, runtime_data))
+    entities.append(TuyaEVChargerTotalCostSensor(entry, runtime_data))
     entities.append(TuyaEVChargerSessionHistorySensor(entry, runtime_data))
     async_add_entities(entities)
 
@@ -569,6 +570,33 @@ class TuyaEVChargerCurrentSessionCostSensor(_SessionCostSensor):
             ),
             "estimated": meter.estimated,
         }
+
+
+class TuyaEVChargerTotalCostSensor(_SessionCostSensor):
+    """What the charger has cost so far, across sessions, never going back to 0.
+
+    "Current session cost" returns to 0 once a session is logged, and the last
+    increment of a session can arrive on the same poll as its end (an AFYEEV counter
+    that moves in steps, #110): a utility meter fed by it loses that increment. This
+    one keeps the closed sessions' cost and adds the running session's, so it only
+    ever grows and a utility meter can integrate it. It counts from the version that
+    introduced it.
+    """
+
+    _attr_translation_key = "total_cost"
+    _attr_state_class = SensorStateClass.TOTAL
+
+    def __init__(self, entry: ConfigEntry, runtime_data: TuyaEVChargerRuntimeData) -> None:
+        super().__init__(entry=entry, runtime_data=runtime_data)
+        self._attr_unique_id = f"{runtime_data.identity}_total_cost"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.cost_tracking_enabled
+
+    @property
+    def native_value(self) -> float:
+        return round(self.coordinator.session_meter.lifetime_cost, 4)
 
 
 class TuyaEVChargerSessionHistorySensor(TuyaEVChargerEntity, SensorEntity):

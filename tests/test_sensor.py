@@ -119,7 +119,12 @@ def test_a_session_logged_before_the_meter_has_no_energy_origin():
 
 
 @pytest.mark.parametrize(
-    "name", ["TuyaEVChargerLastSessionCostSensor", "TuyaEVChargerCurrentSessionCostSensor"]
+    "name",
+    [
+        "TuyaEVChargerLastSessionCostSensor",
+        "TuyaEVChargerCurrentSessionCostSensor",
+        "TuyaEVChargerTotalCostSensor",
+    ],
 )
 def test_costs_are_monetary_in_the_currency_set_in_home_assistant(name):
     from tuya_ev_charger import sensor
@@ -157,6 +162,36 @@ def test_the_current_session_cost_grows_with_the_meter():
     assert (attributes["grid_kwh"], attributes["solar_kwh"]) == (2.0, 1.0)
     assert attributes["self_consumption"] == 33.3
     assert attributes["estimated"] is False
+
+
+def test_the_total_cost_adds_the_closed_sessions_and_never_drops_at_a_session_end():
+    from tuya_ev_charger.sensor import TuyaEVChargerTotalCostSensor as S
+    from tuya_ev_charger.session_costing import SessionMeter
+
+    meter = SessionMeter(counter_kwh=3.0, peak_kwh=3.0, cost=0.6)
+    entity = _sensor(
+        S, coordinator=types.SimpleNamespace(session_meter=meter, cost_tracking_enabled=True)
+    )
+    assert entity.native_value == 0.6
+    assert entity._attr_state_class == "total"
+
+    meter.clear()  # the session is logged: "Current session cost" falls back to 0
+
+    assert entity.native_value == 0.6
+    assert _current_cost_sensor(meter).native_value == 0.0
+
+
+def test_the_total_cost_is_unavailable_until_a_price_is_configured():
+    from tuya_ev_charger.sensor import TuyaEVChargerTotalCostSensor as S
+    from tuya_ev_charger.session_costing import SessionMeter
+
+    entity = _sensor(
+        S,
+        coordinator=types.SimpleNamespace(
+            session_meter=SessionMeter(), cost_tracking_enabled=False
+        ),
+    )
+    assert entity.available is False
 
 
 # --- surplus controller sensor: decision trace ---------------------------------

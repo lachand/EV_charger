@@ -371,6 +371,9 @@
       "current_session_cost": {
         "name": "Co\u00fbt de la session en cours"
       },
+      "total_cost": {
+        "name": "Co\u00fbt total de recharge"
+      },
       "session_count": {
         "name": "Sessions enregistrees"
       },
@@ -619,7 +622,7 @@
       "message": "Cette valeur doit \u00eatre un entier."
     },
     "charge_start_failed": {
-      "message": "Impossible de d\u00e9marrer la session de charge."
+      "message": "Impossible de d\u00e9marrer la session de charge. Si l'\u00e9tat est \u00ab en attente \u00bb, la voiture ne demande peut-\u00eatre pas de courant et la borne ne d\u00e9marre pas sans elle."
     },
     "charge_stop_failed": {
       "message": "Impossible d'arr\u00eater la session de charge."

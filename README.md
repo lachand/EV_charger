@@ -939,7 +939,7 @@ are replaced by `off_peak_kwh` and `peak_kwh`: update any template that read
 them. Sessions logged before 2.28 keep their minutes in the log and show no
 tariff energy.
 
-Three entities:
+Four entities:
 
 - `sensor.current_session_cost` — cost of the session in progress, growing as
   the car charges, with its off-peak/peak energy as attributes. Back to 0 once
@@ -947,6 +947,12 @@ Three entities:
 - `sensor.last_session_cost` — cost of the most recent session, with the
   breakdown as attributes (`off_peak_kwh`, `peak_kwh`, `estimated`). Unavailable
   until a price is set.
+- `sensor.total_cost` (*Total charging cost*) — what the charger has cost since
+  this sensor was added, across sessions. It only ever grows, so it is the one to
+  feed a `utility_meter` for a monthly cost: `current_session_cost` falls back to
+  0 when the session is logged and can miss the session's last increment on a
+  charger whose energy counter moves in steps (AFYEEV). Unavailable until a
+  price is set.
 - `sensor.session_count` — how many sessions are on record, with the whole log,
   total energy and total cost as attributes. **Disabled by default**, since its
   attributes are large.
