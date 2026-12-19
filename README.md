@@ -16,10 +16,29 @@ the dé Mobile Wallbox 11 kW 3-phase and other dé/Tuya models — see
 
 ## Install
 
+**Requirements:** Home Assistant 2024.11.0 or newer, on the same network (ideally the same
+subnet) as the charger, and its `device_id` and `local_key` (the setup below gets them for you).
+The only library, `tinytuya`, is installed by Home Assistant itself.
+
 1. Add this repository in HACS (`Integrations` → `Custom repositories` →
    category `Integration`).
-2. Install **Tuya EV Charger Local**, then restart Home Assistant.
-3. Add the integration from `Settings` → `Devices & Services` → `Add integration`.
+2. Install **Tuya EV Charger Local**, then **restart Home Assistant**. A restart is needed
+   after every update too: the integration code is loaded once at startup.
+3. Add the integration from `Settings` → `Devices & Services` → `Add integration`, and follow
+   [Setup](#setup).
+4. Check that your model is in the [compatibility table](#compatibility). If it is not, the
+   setup detects the closest built-in profile; if nothing fits, see
+   [A charger that is not listed](#a-charger-that-is-not-listed).
+
+**Updating.** HACS shows new versions on the integration's page; install, then restart. Read
+the release notes before a jump of several versions, and the
+[upgrade notes](#upgrading-from-2280) if you come from 2.28 or older. HACS only offers
+pre-releases (`-beta`) when *Show beta versions* is enabled on the integration; leave it off
+unless you want to test a fix before it is released.
+
+**Keeping your history.** Never delete the integration to change the address or the key: use
+[Reconfiguring](#reconfiguring). Deleting it discards the entity history and the energy
+statistics.
 
 ## Setup
 
@@ -70,6 +89,56 @@ You can also get the `local_key` with the [Tuya Local Key add-on](https://github
 
 ---
 
+## Upgrading from 2.28.0
+
+2.29.0 added support for new chargers and a few entities, and changed some readings. Nothing
+is removed or renamed: entity ids and history are kept (a test checks it for every charger
+we have a capture of). What to expect:
+
+**New entities**
+- `number.maximum_current_comfort` (*Maximum current (comfort)*), on every charger and enabled:
+  a lower ceiling you can change at runtime, under the circuit rating of the options.
+  Leave it at its maximum and nothing changes.
+- `sensor.energy_total` (kWh, `total_increasing`): created **enabled** on chargers that report a
+  lifetime counter (AFYEEV), **disabled** on the others.
+- `select.plug_in_action` now works on `qccdz_v1` chargers (DP 36 `auto_start_enabled`).
+- Repair notices and diagnostics: a `profile_mismatch` repair when the selected profile decodes
+  nothing, with a one-click switch to the profile that fits; the diagnostics download now
+  includes the profile assistant's report.
+
+**Readings that change** (automations and dashboards that depended on the old value should be
+checked)
+- **dé 11 kW three-phase units on `qccdz_v1`** (seen on firmware 2.1.27-EU)**:** `power_total` now shows the charger's real power; it
+  used to show a third of it, and L2/L3 stayed unknown.
+- **Solar forecast sensors in Wh or kWh** (Solcast "next hour"): now read correctly. kWh used to be
+  read a thousand times too low, so the forecast share of the blended surplus (35 %) was close to zero.
+  If you compensated by hand, undo that.
+- **`depow_v2` without DP 109:** the status is now taken from DP 101 instead of `unknown`, and a
+  protection reported there is an alarm with its `code` and `reason`.
+- **Kolanky on `feyree_v1`:** the voltage and the total power were wrong (39 V, 0.2 kW for a
+  3.8 kW draw) and the current number entities did not load; both are fixed.
+- **Car charge curve:** it now learns from every charge, not only those the surplus controller
+  started, so the sensor appears after a charge of a few kWh.
+- **AFYEEV:** an end of charge decided by the car now reads *charged* and closes the session with
+  its cost; only a stop sent by the integration reads *paused*.
+
+**Behaviour of the regulation**
+- After every increase of the current, the load-balancing and inverter caps ignore the lagging
+  power reading for 90 s (they used to cut the new current straight back, #118). A real overload
+  still reduces the current.
+- A write the charger acknowledged but did not apply is sent once more before an error is raised.
+- `tinytuya` is now required at 1.21.1 or newer.
+
+**Off by default (nothing changes unless you turn them on):** *Believe the energy counter over a
+charger that says it is not charging*, *Stop re-sending the start command to a car that does not
+answer*, *Hold the charging current from the battery*, *Start charging at the highest available
+current*.
+
+If a charger shows `unknown` entities after the update, use the `profile_assistant` action
+(Developer tools → Actions) and attach the diagnostics to a [new issue](https://github.com/lachand/EV_charger/issues).
+
+---
+
 ## Automatic recovery
 
 Two things routinely break a local Tuya setup. The integration now heals from
@@ -87,7 +156,9 @@ payloads no longer decrypt, the key is re-downloaded from the Tuya Cloud and
 persisted — only if you configured cloud credentials.
 
 Home Assistant DHCP discovery is also declared, so a new lease can update the IP
-immediately when the charger's MAC is known.
+immediately when the charger's MAC is known. The same request wakes the integration: a charger
+that is switched off when idle is connected as soon as it powers up, instead of at the next
+retry Home Assistant schedules (which backs off to minutes), with no automation needed.
 
 > Still, the most robust fix is a **DHCP reservation** on your router. Automatic
 > recovery is a safety net, not a substitute.
@@ -102,8 +173,17 @@ limit. Verified by writing 11 A to a charger that advertises the list above and
 reading it back successfully.
 
 So `number.charge_current` accepts **any value in 1 A steps**, from the charger's
-minimum up to its own maximum (DP 152). Turn off the `continuous_current` option
-if your charger really is restricted to the advertised steps.
+minimum up to its own maximum (DP 152, or the maximum the profile reads: DP 113 on
+`feyree_v1`). Turn off the `continuous_current` option if your charger really is
+restricted to the advertised steps.
+
+Three limits narrow that range, and only ever narrow it: the charger's own maximum, the
+**circuit rating** (`max_charge_current_a`, set in the options and meant for the breaker),
+and `number.maximum_current_comfort`, a lower ceiling you can change from a dashboard or an
+automation (a slower overnight charge, room for another heavy load). The comfort ceiling
+never exceeds the circuit rating, is kept across restarts, bounds the surplus and protection
+regulation and `force_charge_for`, and lowers a running charge when you lower it. A maximum
+reported as 0 or unreadable is treated as unknown, not as "no current".
 
 ---
 
@@ -539,6 +619,11 @@ chargers that sensor is created disabled.
 **Binary sensor** — `surplus_regulation_active`.
 **Button** — `reboot_charger`, `ready_to_charge`.
 
+`sensor.alarm` names the bits set and, on a `depow_v2`, the `code` and `reason` of a protection
+(400 `overcurrent_protection`, 504 `control_pilot_fault`, ...), and keeps `last_alarm`,
+`last_code`, `last_reason` and `last_alarm_seen_at` across restarts: the charger stops
+reporting an alarm once it clears, so a night-time protection is still readable in the morning.
+
 `sensor.status` is an enum with stable, translated values — `sleep`, `idle`,
 `plugged_in`, `charging`, `waiting`, `fault`, `paused`, `charged` — decoded from
 the charger's raw state string. Prefer it over `work_state_debug` in
@@ -566,7 +651,10 @@ timer.
 `sensor.connection_health` reports the share of polls the charger answered, with
 the details as attributes: consecutive failures, last success and last failure,
 the cached fault verdict, how many times the charger was relocated after an IP
-change, and how many times the `local_key` was re-fetched.
+change, how many times the `local_key` was re-fetched, and `readings_unchanged_for_s`:
+how long the voltage, temperature and session counters have not moved. A long value
+while the charger is not charging means its module is serving cached values (#35, #118);
+it is a limit of the module, not of the integration.
 
 It stays **available while the charger is unreachable** — that is when it is
 worth reading. A Tuya charger accepts a single local connection, so contention
@@ -582,9 +670,11 @@ diagnostics download.
 
 Home Assistant knows your charger by its Tuya **`device_id`** (also called the
 gwId). It is set at the factory and survives power cycles, re-pairing and a new IP
-address, so it is what the integration entry, the device and every entity's
-`unique_id` are built from. That is why changing the address or the `local_key`
-never loses your history.
+address. The first time an entry is set up, the integration saves an **identity**
+(the `device_id` the charger has then) and builds the device and every entity's
+`unique_id` from it. That is why changing the address, the `local_key`, or even the
+charger itself (see [Replacing a charger](#replacing-a-charger-warranty-swap)) never loses
+your history.
 
 The **MAC address** is not an identity. It is learned from the network scan and
 registered only as a *connection* of the device, so DHCP discovery can follow the
@@ -619,14 +709,29 @@ changes for them.
 ## Development
 
 ```bash
-pip install -r requirements-test.txt
-pytest
+tools/ci.sh          # replays the CI locally: ruff, mypy, unit tests, real-Home-Assistant tests
+tools/ci.sh --fast   # without the real-Home-Assistant tests
 ```
 
-The suite stubs Home Assistant rather than installing it, so it runs anywhere in
-under a second. It asserts DP decoding against payloads captured from real
-hardware, and guards the regressions that have reached users (options-form
-serialisation, secret redaction in diagnostics, every module importing).
+`tools/ci.sh` builds Python 3.13 environments under `.venv-ci/` with [uv](https://docs.astral.sh/uv/)
+(the interpreter decides which Home Assistant mypy checks against), so run it before every push.
+
+Two suites:
+
+- `tests/` stubs Home Assistant, so it runs anywhere in seconds. It asserts DP decoding against
+  payloads captured from real hardware, and guards the regressions that have reached users
+  (options-form serialisation, secret redaction in diagnostics, every module importing, the range
+  of offered currents on a grid of odd values).
+- `tests_ha/` runs the integration on a real Home Assistant, with only the network edge faked.
+  `tests_ha/devices/` holds the DPs of every charger people reported (one JSON each, the issue is
+  named in it); a test loads each, checks nothing logs an error, that the current numbers are
+  valid and that **no entity an earlier version created has disappeared**
+  (`tests_ha/snapshots/entities.json`). To add a charger, drop its `raw_dps` in a new file and run
+  `UPDATE_SNAPSHOTS=1 pytest -c tests_ha/pytest.ini tests_ha`.
+
+The compatibility tables are rendered from `docs/compatible-chargers.json` with
+`python tools/compat_table.py`. `docs/depow-dp-map.md` records what each depow data point is and
+how sure we are.
 
 On single-phase chargers the L2/L3 sensors stay **unavailable** rather than
 reporting a misleading 0 V. Power reads 0 whenever the charger is not actively

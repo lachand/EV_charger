@@ -7,6 +7,63 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## 2.29.0
+
+Thirteen pre-releases rolled into one stable version: new profiles and fixes for
+chargers people reported (Feyree, Kolanky, AFYEEV), a *Maximum current (comfort)* number, a
+second look at what a charger answers when it is half asleep, and a real-device test corpus so
+that an update cannot silently drop an entity. Each pre-release below has the detail and the
+reasoning.
+
+**Read before upgrading from 2.28.0** (the same list is in the README, *Upgrading from 2.28.0*):
+
+- **Nothing is removed or renamed.** Entity ids, unique ids and history are kept; a test now
+  checks it on every charger we have a capture of. Restart Home Assistant after the update:
+  `tinytuya` is now required at 1.21.1 or newer.
+- **Two entities are new.** `number.maximum_current_comfort` (*Maximum current (comfort)*) is
+  enabled on every charger; left at its maximum it changes nothing. `sensor.energy_total`
+  (lifetime energy) is enabled on chargers that report it (AFYEEV) and disabled on the rest.
+  Both show up in dashboards that list every entity of the device.
+- **Some readings change value.** On a dé 11 kW three-phase `qccdz_v1`, `power_total` was a
+  third of the real power and is now the real one (#115). A Solcast-style forecast sensor in
+  kWh was read a thousand times too low and is now right, which changes how much the surplus
+  mode trusts the forecast. A Kolanky's voltage and power were wrong (#136). Check automations
+  and templates that compensated for the old values.
+- **The regulation behaves differently in two places.** After every increase of the current,
+  the load-balancing and inverter caps ignore the lagging power reading for 90 s instead of
+  cutting the new current straight back (#118, #99). A write the charger acknowledged but did
+  not apply is sent once more before an error is raised (#118).
+- **A depow whose status DP is missing** now reads its status from DP 101 instead of
+  `unknown`, and a protection code reads as an alarm with its `code` and `reason` (#113).
+- **An AFYEEV session ended by the car** now reads *charged* and gets its cost; only a stop sent
+  by the integration reads *paused* (#110).
+- **Not in this release:** loading the entry while the charger is off at startup (#143). Only
+  the DHCP wake-up shipped, which covers a charger that powers up with a known MAC.
+- Everything new that could change behaviour is **off by default**: the options *Hold the
+  charging current from the battery*, *Start at the highest allowed current*, *Believe the
+  energy counter over a charger that says it is not charging* and *Stop re-sending the start
+  command to a car that does not answer*.
+
+What is new:
+
+- **Chargers.** `feyree_v1` (#98) and `afyeev_v1` (#110) profiles; the Kolanky F4-11KWAPP5M
+  reads its voltage, total power and maximum current right (#136); the profile is detected when a
+  charger is added (#115) and a profile that decodes nothing raises a repair with a one-click
+  switch; `qccdz_v1` exposes the plug-in action (#109) and its three-phase total power; depow
+  status fallback and alarm reasons (#113).
+- **Regulation.** *Maximum current (comfort)* (#137); a raised current is no longer cut by the
+  lagging power reading (#99, #118); a write the charger drops is sent again (#118); the charge
+  curve learns every charge; forecast sensors in Wh or kWh.
+- **Resilience.** A partial read no longer blanks the readings (#110); a charger that powers up
+  is connected as soon as it asks for an address (#143); a session that ended while Home Assistant
+  was down is logged (#106); `readings_unchanged_for_s` on the connection health sensor, and
+  `tools/capture_dps.py` to record what a charger does.
+- **Replacing a charger** keeps its entities, history and automations (#127).
+- **Tests and docs.** `tests_ha/` runs the integration on a real Home Assistant, with a corpus of
+  real chargers (`tests_ha/devices/`) and a snapshot of the entities they create. The README has
+  an install, update and upgrade section, and the compatibility table is generated from
+  `docs/compatible-chargers.json`.
+
 ## 2.29.0-beta13
 
 Pre-release: HACS offers it only with beta versions enabled.
