@@ -239,6 +239,7 @@ SERVICE_PROFILE_ASSISTANT = "profile_assistant"
 SERVICE_SET_SURPLUS_PROFILE = "set_surplus_profile"
 SERVICE_SET_VEHICLE_ENERGY = "set_vehicle_energy"
 SERVICE_RELEASE_CONNECTION = "release_connection"
+SERVICE_RECONNECT = "reconnect"
 
 SURPLUS_PROFILE_ECO = "eco"
 SURPLUS_PROFILE_BALANCED = "balanced"

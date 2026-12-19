@@ -514,6 +514,16 @@
     }
   },
   "services": {
+    "reconnect": {
+      "name": "Reconnect now",
+      "description": "Try to reach the charger straight away instead of waiting for the next retry. Use it from an automation when the charger powers up (for example when a power sensor on its line rises).",
+      "fields": {
+        "entry_id": {
+          "name": "Charger",
+          "description": "Which charger to reconnect. Required when several are configured."
+        }
+      }
+    },
     "force_charge_for": {
       "name": "Force charge for a duration",
       "description": "Charge unconditionally for a number of minutes, ignoring surplus regulation.",
@@ -644,6 +654,12 @@
     },
     "no_loaded_entries": {
       "message": "No Tuya EV Charger Local entry is loaded."
+    },
+    "entry_not_found": {
+      "message": "The entry \"{entry_id}\" does not exist."
+    },
+    "no_entries": {
+      "message": "No Tuya EV Charger Local entry is configured."
     },
     "multiple_entries": {
       "message": "Several Tuya EV Charger Local entries are loaded; provide \"{field}\"."

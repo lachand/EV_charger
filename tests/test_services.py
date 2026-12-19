@@ -99,6 +99,7 @@ def test_services_exist_before_any_entry_is_configured():
         const.SERVICE_PROFILE_ASSISTANT,
         const.SERVICE_SET_SURPLUS_PROFILE,
         const.SERVICE_RELEASE_CONNECTION,
+        const.SERVICE_RECONNECT,
         const.SERVICE_DRY_RUN_SURPLUS,
         const.SERVICE_SET_VEHICLE_ENERGY,
     }
@@ -255,3 +256,112 @@ def test_every_raised_error_key_is_translated(name):
     assert raised, "the scan found no raised keys; the pattern is stale"
     assert raised <= translated, f"{name} lacks {sorted(raised - translated)}"
     assert translated <= raised, f"{name} has unused {sorted(translated - raised)}"
+
+
+# --- reconnect (#143): reaches an entry that is waiting for a retry --------------------
+
+
+class _Config:
+    """What ``hass.config_entries`` exposes to the wake: the reloads it was asked for."""
+
+    def __init__(self, entries):
+        self.reloads: list[str] = []
+        self.async_entries = lambda _domain: list(entries)
+        self.async_update_entry = lambda *_a, **_k: None
+        self.async_schedule_reload = self.reloads.append
+
+
+def _reconnect_hass(entries):
+    import tuya_ev_charger as integration
+
+    hass = _Hass(entries)
+    hass.config_entries = _Config(entries)
+    hass.tasks = []
+    hass.async_create_task = lambda coro: (hass.tasks.append(coro), coro.close())
+    assert asyncio.run(integration.async_setup(hass, {})) is True
+    return hass
+
+
+def _waiting_entry(entry_id="one"):
+    from homeassistant.config_entries import ConfigEntryState
+
+    return types.SimpleNamespace(
+        entry_id=entry_id,
+        title=entry_id,
+        options={},
+        runtime_data=None,
+        state=ConfigEntryState.SETUP_RETRY,
+    )
+
+
+def _failing_coordinator():
+    class _Failing:
+        last_update_success = False
+
+        async def async_request_refresh(self):
+            return None
+
+    return _Failing()
+
+
+def test_reconnect_reloads_an_entry_that_is_waiting_for_a_retry():
+    entry = _waiting_entry()
+    hass = _reconnect_hass([entry])
+
+    asyncio.run(hass.registered["reconnect"](_call()))
+
+    assert hass.config_entries.reloads == ["one"]
+
+
+def test_reconnect_polls_a_loaded_entry_whose_last_poll_failed():
+    entry = _entry("one", coordinator=_failing_coordinator())
+    hass = _reconnect_hass([entry])
+
+    asyncio.run(hass.registered["reconnect"](_call(entry_id="one")))
+
+    assert len(hass.tasks) == 1
+    assert hass.config_entries.reloads == []
+
+
+def test_reconnect_leaves_a_healthy_entry_alone():
+    coordinator = _Coordinator()
+    coordinator.last_update_success = True
+    entry = _entry("one", coordinator=coordinator)
+    hass = _reconnect_hass([entry])
+
+    asyncio.run(hass.registered["reconnect"](_call()))
+
+    assert hass.tasks == []
+    assert hass.config_entries.reloads == []
+
+
+def test_reconnect_names_the_entry_to_wake_among_several():
+    hass = _reconnect_hass([_waiting_entry("one"), _waiting_entry("two")])
+
+    asyncio.run(hass.registered["reconnect"](_call(entry_id="two")))
+
+    assert hass.config_entries.reloads == ["two"]
+
+
+def test_reconnect_with_several_entries_needs_an_entry_id():
+    hass = _reconnect_hass([_waiting_entry("one"), _waiting_entry("two")])
+
+    with pytest.raises(Exception, match="multiple_entries"):
+        asyncio.run(hass.registered["reconnect"](_call()))
+
+
+def test_reconnect_rejects_an_unknown_entry_id():
+    hass = _reconnect_hass([_waiting_entry("one")])
+
+    with pytest.raises(Exception, match="entry_not_found") as excinfo:
+        asyncio.run(hass.registered["reconnect"](_call(entry_id="nope")))
+
+    assert excinfo.value.translation_placeholders == {"entry_id": "nope"}
+    assert hass.config_entries.reloads == []
+
+
+def test_reconnect_with_no_entry_says_so():
+    hass = _reconnect_hass([])
+
+    with pytest.raises(Exception, match="no_entries"):
+        asyncio.run(hass.registered["reconnect"](_call()))

@@ -514,6 +514,16 @@
     }
   },
   "services": {
+    "reconnect": {
+      "name": "Připojit nyní",
+      "description": "Pokusí se okamžitě navázat spojení s nabíječkou, místo aby čekal na další pokus. Použijte z automatizace, když se nabíječka zapne (například když vzroste výkon na jejím vedení).",
+      "fields": {
+        "entry_id": {
+          "name": "Nabíječka",
+          "description": "Kterou nabíječku znovu připojit. Povinné, je-li nastaveno více nabíječek."
+        }
+      }
+    },
     "force_charge_for": {
       "name": "Vynutit nab\u00edjen\u00ed na dobu",
       "description": "Nab\u00edjet bezpodm\u00edne\u010dn\u011b po ur\u010dit\u00fd po\u010det minut, ignorovat regulaci p\u0159ebytku.",
@@ -644,6 +654,12 @@
     },
     "no_loaded_entries": {
       "message": "Nen\u00ed na\u010dten \u017e\u00e1dn\u00fd z\u00e1znam Tuya EV Charger Local."
+    },
+    "entry_not_found": {
+      "message": "Záznam „{entry_id}“ neexistuje."
+    },
+    "no_entries": {
+      "message": "Není nastaven žádný záznam Tuya EV Charger Local."
     },
     "multiple_entries": {
       "message": "Je na\u010dteno n\u011bkolik z\u00e1znam\u016f Tuya EV Charger Local; zadejte \u201e{field}\u201c."

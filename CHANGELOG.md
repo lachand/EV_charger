@@ -7,6 +7,18 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- **A `reconnect` action connects a charger that has just powered up (#143).** A charger that
+  is switched off when idle leaves its entry waiting for Home Assistant's next retry, which is
+  at most 80 s away (the earlier note that said "minutes" was wrong). The DHCP wake-up added in
+  2.29.0 does not reach Home Assistant when the charger is on another VLAN, so
+  `tuya_ev_charger.reconnect` does the same thing on demand: it reloads an entry that is
+  waiting for its charger, or polls a loaded one whose last poll failed, and does nothing when
+  the charger is already connected. Call it from an automation that watches the charger's power
+  line, instead of reloading or disabling the integration. It works for an entry that is not
+  loaded yet, which the other actions cannot reach.
+
 ## 2.29.0
 
 Thirteen pre-releases rolled into one stable version: new profiles and fixes for
@@ -81,8 +93,8 @@ Pre-release: HACS offers it only with beta versions enabled.
   the temperature to 0 for one poll. A read that lacks the state data point right after one
   that had it is now completed from the last complete read, for at most three polls in a row.
 - **A charger that powers up is connected at once (#143).** A charger that is switched off
-  when idle left its entry waiting for Home Assistant's next retry, which backs off to
-  minutes. Its DHCP request, the first sign of life, now reloads a waiting entry, or
+  when idle left its entry waiting for Home Assistant's next retry, up to 80 s later.
+  Its DHCP request, the first sign of life, now reloads a waiting entry, or
   refreshes a loaded one whose charger stopped answering. No automation needed; it works for a
   charger whose MAC the integration has learned.
 - **Tests:** a corpus of real chargers (`tests_ha/devices/`, one JSON per reported charger)

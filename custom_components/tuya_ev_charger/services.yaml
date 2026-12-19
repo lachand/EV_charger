@@ -100,3 +100,10 @@ release_connection:
           max: 120
           step: 1
           mode: box
+
+reconnect:
+  fields:
+    entry_id:
+      selector:
+        config_entry:
+          integration: tuya_ev_charger

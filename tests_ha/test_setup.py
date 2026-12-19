@@ -138,3 +138,25 @@ async def test_the_alarm_sensor_keeps_the_last_alarm_with_its_reason(
     assert state.attributes["code"] == 400
     assert state.attributes["reason"] == "overcurrent_protection"
     assert state.attributes["last_alarm"] == alarm
+
+
+async def test_reconnect_wakes_an_entry_that_waits_for_its_charger(
+    hass: HomeAssistant, fake_charger: type[FakeDevice]
+) -> None:
+    """A charger switched off at the wall leaves its entry waiting for a retry (#143);
+    the ``reconnect`` action connects it as soon as it answers, without a reload by hand."""
+    fake_charger.status = lambda self: {  # type: ignore[method-assign]
+        "Error": "Network Error: Unable to Connect",
+        "Err": "901",
+    }
+    entry = _entry("afyeev_v1")
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+    # The charger powers up.
+    fake_charger.status = lambda self: {"dps": dict(AFYEEV_CHARGING)}  # type: ignore[method-assign]
+    await hass.services.async_call(DOMAIN, "reconnect", {}, blocking=True)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED

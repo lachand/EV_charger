@@ -514,6 +514,16 @@
     }
   },
   "services": {
+    "reconnect": {
+      "name": "Reconnecter maintenant",
+      "description": "Tente de joindre la borne tout de suite au lieu d'attendre la prochaine relance. À appeler depuis une automatisation quand la borne s'allume (par exemple quand un capteur de puissance sur sa ligne monte).",
+      "fields": {
+        "entry_id": {
+          "name": "Borne",
+          "description": "Quelle borne reconnecter. Obligatoire quand plusieurs sont configurées."
+        }
+      }
+    },
     "force_charge_for": {
       "name": "Forcer la charge pendant une duree",
       "description": "Charge sans condition pendant un nombre de minutes, en ignorant la regulation surplus.",
@@ -644,6 +654,12 @@
     },
     "no_loaded_entries": {
       "message": "Aucune entr\u00e9e Tuya EV Charger Local n'est charg\u00e9e."
+    },
+    "entry_not_found": {
+      "message": "L'entrée « {entry_id} » n'existe pas."
+    },
+    "no_entries": {
+      "message": "Aucune entrée Tuya EV Charger Local n'est configurée."
     },
     "multiple_entries": {
       "message": "Plusieurs entr\u00e9es Tuya EV Charger Local sont charg\u00e9es ; renseignez \u00ab {field} \u00bb."
