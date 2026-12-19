@@ -384,3 +384,72 @@ def test_the_charger_limit_is_16a_unless_the_user_sets_another():
     assert default.max_current_cfg == 16
     assert set_to_32 is not None
     assert set_to_32.max_current_cfg == 32
+
+
+# --- a partial read must not blank the readings (#110) ----------------------------
+
+
+def test_a_partial_read_keeps_the_last_state_energies_and_setpoint():
+    """ahyear saw Status, the energies and the setpoint go unknown for one poll, and the
+    temperature read 0.0: the poll had come back without most DPs."""
+    client = _client(CHARGING_WITH_POWER)
+    complete = asyncio.run(client.async_get_metrics())
+
+    client._device._dps = {"27": "online"}  # the module answered with one DP
+    partial = asyncio.run(client.async_get_metrics())
+
+    assert partial.status == complete.status == "charging"
+    assert partial.current_target == complete.current_target
+    assert partial.temperature == complete.temperature != 0.0
+    assert partial.total_energy_kwh == complete.total_energy_kwh
+
+
+def test_a_partial_read_is_completed_with_what_it_does_carry():
+    client = _client(CHARGING_WITH_POWER)
+    asyncio.run(client.async_get_metrics())
+
+    client._device._dps = {"24": 21}  # a new temperature, nothing else
+    assert asyncio.run(client.async_get_metrics()).temperature == 21.0
+
+
+def test_a_charger_that_keeps_answering_partially_is_shown_as_it_answers():
+    from tuya_ev_charger.tuya_ev_charger import MAX_PARTIAL_POLLS
+
+    client = _client(CHARGING_WITH_POWER)
+    asyncio.run(client.async_get_metrics())
+    client._device._dps = {"27": "online"}
+
+    for _ in range(MAX_PARTIAL_POLLS):
+        assert asyncio.run(client.async_get_metrics()).status == "charging"
+    assert asyncio.run(client.async_get_metrics()).status != "charging"
+
+
+def test_a_complete_read_after_a_partial_one_starts_over():
+    from tuya_ev_charger.tuya_ev_charger import MAX_PARTIAL_POLLS
+
+    client = _client(CHARGING_WITH_POWER)
+    asyncio.run(client.async_get_metrics())
+    client._device._dps = {"27": "online"}
+    for _ in range(MAX_PARTIAL_POLLS - 1):
+        asyncio.run(client.async_get_metrics())
+    client._device._dps = dict(CHARGING_WITH_POWER)
+    asyncio.run(client.async_get_metrics())
+
+    client._device._dps = {"27": "online"}
+    for _ in range(MAX_PARTIAL_POLLS):
+        assert asyncio.run(client.async_get_metrics()).status == "charging"
+
+
+def test_a_first_read_that_is_partial_is_not_invented():
+    client = _client({"27": "online"})
+    assert asyncio.run(client.async_get_metrics()).status is None
+
+
+def test_a_profile_without_a_state_dp_is_never_partial():
+    """A depow on firmware 1.9.22 has no DP 109 at all (#113): nothing to compare."""
+    from tuya_ev_charger.tuya_ev_charger import TuyaEVChargerClient
+
+    client = TuyaEVChargerClient("dev", "1.2.3.4", "key", "3.5", charger_profile="depow_v2")
+    first = {"101": 204, "150": 8, "152": 16}
+    assert client._complete_partial_payload(first) == first
+    assert client._complete_partial_payload({"150": 6}) == {"150": 6}

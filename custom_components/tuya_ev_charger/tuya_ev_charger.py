@@ -60,6 +60,12 @@ SOCKET_RETRY_DELAY_S = 1
 # and command, forever.
 IO_TIMEOUT_S = 20
 
+# A poll that comes back without the charger's state DP, right after one that had it,
+# is a partial answer (the module sent what changed, or nothing): the missing values
+# are filled from the last complete read for at most this many polls in a row, so a
+# dropped answer does not blank the state, the energies and the setpoint (#110).
+MAX_PARTIAL_POLLS = 3
+
 
 def _configure_device(device: tinytuya.Device) -> None:
     device.set_socketTimeout(SOCKET_TIMEOUT_S)
@@ -105,6 +111,9 @@ class TuyaEVChargerClient:
         self._io_lock = asyncio.Lock()
         # Set when a stuck call made us drop the socket; the next access rebuilds it.
         self._needs_reconnect = False
+        # The last read that carried the state DP, and how many partial reads followed it.
+        self._last_complete_dps: dict[str, Any] | None = None
+        self._partial_polls = 0
 
     @property
     def device_id(self) -> str:
@@ -361,6 +370,7 @@ class TuyaEVChargerClient:
             dps = await self._async_get_dps_payload()
         if dps is None:
             return None
+        dps = self._complete_partial_payload(dps)
         if self._dp_profile == CHARGER_PROFILE_QCCDZ_V1:
             metrics = decode_qccdz_metrics(
                 dps, self._dp, self._max_current_a or QCCDZ_MAX_CURRENT_A
@@ -383,6 +393,36 @@ class TuyaEVChargerClient:
         ):
             return self._charging_evidence.apply(metrics, dps, self._dp, time.time())
         return metrics
+
+    def _complete_partial_payload(self, dps: dict[str, Any]) -> dict[str, Any]:
+        """Fill a partial read from the last complete one (#110).
+
+        "Partial" means the state DP was in the previous read and is not in this one.
+        A profile that never has a state DP (a firmware without it) is never partial,
+        so this changes nothing for it. The last complete read is only reused for
+        ``MAX_PARTIAL_POLLS`` polls in a row: after that the charger really answers
+        that way, and its readings are shown as they come.
+        """
+        state_dp = self._dp.work_state_debug
+        last = self._last_complete_dps
+        if (
+            state_dp
+            and state_dp not in dps
+            and last is not None
+            and state_dp in last
+            and self._partial_polls < MAX_PARTIAL_POLLS
+        ):
+            self._partial_polls += 1
+            LOGGER.debug(
+                "Partial read (no DP %s, %d DPs): completing it from the last complete one",
+                state_dp,
+                len(dps),
+            )
+            return {**last, **dps}
+        self._partial_polls = 0
+        if not state_dp or state_dp in dps:
+            self._last_complete_dps = dict(dps)
+        return dps
 
     async def async_set_schedule(self, enabled: bool, start: str, end: str) -> bool:
         payload = json.dumps(
