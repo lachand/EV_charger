@@ -31,8 +31,13 @@ def allowed_currents(
     min_current = min(ALLOWED_CURRENTS)
     max_current = max(ALLOWED_CURRENTS)
 
-    if data is not None and data.max_current_cfg is not None:
-        max_current = min(max_current, data.max_current_cfg)
+    # A hardware ceiling of zero or less is a charger that reports no usable limit
+    # (a Kolanky once sent "0_Max16A", which read as 0): treat it as unknown rather
+    # than offering no current at all, which disables the entities.
+    hardware_max = _usable_ceiling(data.max_current_cfg if data is not None else None)
+
+    if hardware_max is not None:
+        max_current = max(min_current, min(max_current, hardware_max))
 
     is_continuous = DEFAULT_CONTINUOUS_CURRENT
     if options is not None:
@@ -56,11 +61,12 @@ def allowed_currents(
             # ceiling to defer to, the preset list's own max is the only
             # signal left -- falling through to the global ALLOWED_CURRENTS
             # max would offer currents the charger never advertised.
-            if data.max_current_cfg is None:
+            if hardware_max is None:
                 max_current = max(data.adjust_current_options)
 
-        if data is not None and data.max_current_cfg is not None:
-            max_current = min(max_current, data.max_current_cfg)
+        if hardware_max is not None:
+            max_current = min(max_current, hardware_max)
+        max_current = max(min_current, max_current)
 
         return _apply_installation_limits(
             tuple(range(min_current, max_current + 1)), options, comfort_limit
@@ -82,6 +88,11 @@ def allowed_currents(
     return _apply_installation_limits(
         tuple(range(min_current, max_current + 1)), options, comfort_limit
     )
+
+
+def _usable_ceiling(value: int | None) -> int | None:
+    """A reported hardware current ceiling, or None when it is missing or not positive."""
+    return value if value is not None and value > 0 else None
 
 
 def _apply_installation_limits(

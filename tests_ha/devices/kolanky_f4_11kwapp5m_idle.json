@@ -1,0 +1,22 @@
+{
+  "name": "Kolanky F4-11KWAPP5M (Feyree, 400 V three-phase, whole volts, DP 113 prefixed)",
+  "profile": "feyree_v1",
+  "source": "#136 (kromaaa), diagnostics of 2.29.0-beta12",
+  "protocol_version": "3.4",
+  "dps": {
+    "10": 0,
+    "101": "finish",
+    "102": 374,
+    "105": 0,
+    "109": 0,
+    "110": 211,
+    "112": 2,
+    "113": "0_Max16A",
+    "114": 6,
+    "115": 16,
+    "118": 0,
+    "119": 0,
+    "120": 0,
+    "124": "WaitOperation"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "dé charger on Tuya's standard qccdz layout, idle",
+  "profile": "qccdz_v1",
+  "source": "#115, #46",
+  "protocol_version": "3.5",
+  "dps": {
+    "4": 16,
+    "13": "controlpi_12v",
+    "18": true,
+    "38": "not_plugged_in"
+  }
+}

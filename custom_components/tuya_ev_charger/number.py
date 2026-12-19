@@ -215,7 +215,10 @@ class TuyaEVChargerCurrentNumber(TuyaEVChargerEntity, NumberEntity):
         await self.coordinator.async_request_refresh()
 
     def _allowed_currents(self) -> tuple[int, ...]:
-        return allowed_currents(self.coordinator.data, self._entry.options)
+        # Never empty: min()/max() on an empty range would make the entity fail to load.
+        return allowed_currents(self.coordinator.data, self._entry.options) or tuple(
+            ALLOWED_CURRENTS
+        )
 
 
 class TuyaEVChargerMaxComfortCurrentNumber(TuyaEVChargerEntity, NumberEntity):
@@ -238,7 +241,9 @@ class TuyaEVChargerMaxComfortCurrentNumber(TuyaEVChargerEntity, NumberEntity):
 
     def _range(self) -> tuple[int, ...]:
         """What the charger and the circuit allow, before the comfort ceiling."""
-        return allowed_currents(self.coordinator.data, self._entry.options, comfort_limit=False)
+        return allowed_currents(
+            self.coordinator.data, self._entry.options, comfort_limit=False
+        ) or tuple(ALLOWED_CURRENTS)
 
     @property
     def native_min_value(self) -> float:

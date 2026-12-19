@@ -507,6 +507,21 @@ class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if stale in device.connections:
             registry.async_update_device(device.id, new_connections=device.connections - {stale})
 
+    def _wake_charger(self, entry: config_entries.ConfigEntry) -> None:
+        """A known charger just asked for an address: it is powering up, connect now (#143).
+
+        A charger that is switched off when idle leaves its entry waiting for a retry
+        (Home Assistant backs the retries off up to minutes) or its coordinator
+        failing. Its DHCP request is the first sign of life, so use it instead of
+        waiting for the next scheduled attempt or reloading from an automation.
+        """
+        if getattr(entry, "state", None) is config_entries.ConfigEntryState.SETUP_RETRY:
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            return
+        coordinator = getattr(getattr(entry, "runtime_data", None), "coordinator", None)
+        if coordinator is not None and not coordinator.last_update_success:
+            self.hass.async_create_task(coordinator.async_request_refresh())
+
     async def async_step_dhcp(
         self, discovery_info: DhcpServiceInfo
     ) -> config_entries.ConfigFlowResult:
@@ -529,6 +544,7 @@ class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             unique_id = entry.unique_id or str(entry.data.get(CONF_DEVICE_ID, ""))
             if not unique_id:
                 continue
+            self._wake_charger(entry)
             await self.async_set_unique_id(unique_id)
             self._abort_if_unique_id_configured(updates={CONF_HOST: discovery_info.ip})
 

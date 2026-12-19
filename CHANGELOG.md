@@ -7,6 +7,31 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- **The current number entities load on a Kolanky again (#136).** Its DP 113 reads
+  `"0_Max16A"` and the figure before `Max` was taken as the limit, so the charger's maximum
+  was 0 A, no current was left to offer, and `number.current_setpoint` and the new
+  *Maximum current (comfort)* number both failed to load (`min()` of an empty range). The
+  limit is now the figure after `Max`, and a hardware limit of zero or less is treated as
+  unknown everywhere (`allowed_currents`), so no charger can end up with an empty range.
+  The setpoint had never loaded on this charger; beta12 added a second entity that fails
+  the same way.
+- **A partial read no longer blanks the readings (#110).** An AFYEEV poll answered with
+  almost no data points turned the status, the energies and the setpoint to `unknown` and
+  the temperature to 0 for one poll. A read that lacks the state data point right after one
+  that had it is now completed from the last complete read, for at most three polls in a row.
+- **A charger that powers up is connected at once (#143).** A charger that is switched off
+  when idle left its entry waiting for Home Assistant's next retry, which backs off to
+  minutes. Its DHCP request, the first sign of life, now reloads a waiting entry, or
+  refreshes a loaded one whose charger stopped answering. No automation needed; it works for a
+  charger whose MAC the integration has learned.
+- **Tests:** a corpus of real chargers (`tests_ha/devices/`, one JSON per reported charger)
+  is loaded on a real Home Assistant, which checks that the entry loads, that nothing logs an
+  error, that the current numbers have a valid range, and that no entity an earlier version
+  created has disappeared (`tests_ha/snapshots/entities.json`). The range of offered currents
+  is checked on a grid of odd values (zero, negative, absurd, missing).
+
 ## 2.29.0-beta12
 
 - **Kolanky F4-11KWAPP5M on `feyree_v1`: voltage and power are right (#136).** This 400 V

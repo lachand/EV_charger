@@ -1,0 +1,24 @@
+{
+  "name": "Feyree portable charger, charging (original capture)",
+  "profile": "feyree_v1",
+  "source": "#98",
+  "protocol_version": "3.5",
+  "dps": {
+    "10": 0,
+    "101": "charing",
+    "102": 2360,
+    "103": 2348,
+    "104": 2352,
+    "105": 147,
+    "106": 147,
+    "107": 147,
+    "109": 103,
+    "110": 345,
+    "112": 30,
+    "113": "Max16A",
+    "114": 16,
+    "115": 16,
+    "118": 0,
+    "124": "OpenCharging"
+  }
+}
