@@ -7,7 +7,10 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
-## Unreleased
+## 2.29.1-beta1
+
+Pre-release: HACS offers it only with beta versions enabled. One new entity (`sensor.total_cost`,
+enabled, unavailable until a price is set); nothing is removed or renamed.
 
 - **A `reconnect` action connects a charger that has just powered up (#143).** A charger that
   is switched off when idle leaves its entry waiting for Home Assistant's next retry, which is
