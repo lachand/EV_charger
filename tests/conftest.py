@@ -138,7 +138,7 @@ def _install_stubs() -> None:
         ConfigEntry=ConfigEntry,
         ConfigFlow=ConfigFlow,
         OptionsFlow=OptionsFlow,
-        ConfigEntryState=types.SimpleNamespace(LOADED="loaded"),
+        ConfigEntryState=types.SimpleNamespace(LOADED="loaded", SETUP_RETRY="setup_retry"),
     )
     _module(
         "homeassistant.core",

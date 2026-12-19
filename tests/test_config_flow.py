@@ -575,9 +575,17 @@ def _dhcp(monkeypatch, *, device, entries):
 
     monkeypatch.setattr(cf.dr, "async_get", lambda _hass: _DeviceRegistry(device))
     flow = _flow(monkeypatch, configured={"bf123"})
+    scheduled: list = []
+    tasks: list = []
     flow.hass = types.SimpleNamespace(
-        config_entries=types.SimpleNamespace(async_get_entry=lambda entry_id: entries.get(entry_id))
+        config_entries=types.SimpleNamespace(
+            async_get_entry=lambda entry_id: entries.get(entry_id),
+            async_schedule_reload=scheduled.append,
+        ),
+        async_create_task=lambda coro: (tasks.append(coro), coro.close()),
     )
+    flow.scheduled_reloads = scheduled
+    flow.created_tasks = tasks
     return flow
 
 
@@ -594,6 +602,64 @@ def test_a_new_lease_for_a_known_charger_updates_its_host(monkeypatch):
 
     assert excinfo.value.reason == "already_configured"
     assert excinfo.value.updates == {"host": "192.168.1.77"}
+
+
+# --- a charger that powers up gets connected at once (#143) ------------------------
+
+
+def _waiting_entry(*, state, coordinator=None):
+    entry = _entry()
+    entry.state = state
+    if coordinator is not None:
+        entry.runtime_data = types.SimpleNamespace(coordinator=coordinator)
+    return entry
+
+
+def test_a_lease_wakes_an_entry_that_is_waiting_for_its_charger(monkeypatch):
+    """A charger switched off when idle leaves its entry in setup-retry; its DHCP
+    request is the first sign of life, so the entry is reloaded now, not at the next
+    retry (which Home Assistant backs off to minutes)."""
+    device = types.SimpleNamespace(config_entries={"e1"})
+    entry = _waiting_entry(state="setup_retry")
+    flow = _dhcp(monkeypatch, device=device, entries={"e1": entry})
+
+    with pytest.raises(_Aborted):
+        asyncio.run(flow.async_step_dhcp(_lease()))
+
+    assert flow.scheduled_reloads == ["e1"]
+
+
+def test_a_lease_refreshes_a_loaded_entry_whose_charger_stopped_answering(monkeypatch):
+    refreshed = []
+
+    async def _request_refresh():
+        refreshed.append(True)
+
+    coordinator = types.SimpleNamespace(
+        last_update_success=False, async_request_refresh=_request_refresh
+    )
+    device = types.SimpleNamespace(config_entries={"e1"})
+    entry = _waiting_entry(state="loaded", coordinator=coordinator)
+    flow = _dhcp(monkeypatch, device=device, entries={"e1": entry})
+
+    with pytest.raises(_Aborted):
+        asyncio.run(flow.async_step_dhcp(_lease()))
+
+    assert flow.scheduled_reloads == []
+    assert len(flow.created_tasks) == 1
+
+
+def test_a_lease_leaves_a_healthy_entry_alone(monkeypatch):
+    coordinator = types.SimpleNamespace(last_update_success=True)
+    device = types.SimpleNamespace(config_entries={"e1"})
+    entry = _waiting_entry(state="loaded", coordinator=coordinator)
+    flow = _dhcp(monkeypatch, device=device, entries={"e1": entry})
+
+    with pytest.raises(_Aborted):
+        asyncio.run(flow.async_step_dhcp(_lease()))
+
+    assert flow.scheduled_reloads == []
+    assert flow.created_tasks == []
 
 
 def test_a_lease_for_an_unknown_device_is_not_ours(monkeypatch):
