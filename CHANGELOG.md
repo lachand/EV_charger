@@ -7,6 +7,12 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- `tools/capture_dps.py` has a `--refresh-dps 1-30,100-130` option: it asks the charger to
+  refresh any data points before each read (until now only DP 102, 106 and 109). For a charger
+  whose app shows values that no read contains, such as the Andalung (#139).
+
 ## 2.29.1-beta1
 
 Pre-release: HACS offers it only with beta versions enabled. One new entity (`sensor.total_cost`,

@@ -1,4 +1,4 @@
-"""The refresh experiments of tools/capture_dps.py (#35, #118).
+"""The refresh experiments of tools/capture_dps.py (#35, #118, #139).
 
 The tool runs on a user's PC against a real charger. These tests only check that the two
 experiments send what they claim to, and that a failing charger never aborts a capture.
@@ -95,3 +95,29 @@ def test_a_failing_setpoint_write_never_aborts_the_capture(capsys):
     assert tool.write_setpoint_back(_Device(fail=True), {"150": 10}) is False
     assert tool.write_setpoint_back(_Device(set_reply={"Error": "no"}), {"150": 10}) is False
     assert capsys.readouterr().out.count("write failed") == 2
+
+
+def test_refresh_dps_takes_numbers_and_ranges():
+    tool = _tool()
+
+    assert tool.parse_dp_list("102, 106,109") == (102, 106, 109)
+    assert tool.parse_dp_list("1-5,3,10") == (1, 2, 3, 4, 5, 10)
+
+
+def test_a_bad_refresh_list_is_refused_with_a_reason():
+    import argparse
+
+    import pytest
+
+    tool = _tool()
+    for bad in ("", "abc", "0", "5-3", "1-999", "1,,x"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            tool.parse_dp_list(bad)
+
+
+def test_updatedps_can_ask_for_other_dps_than_the_depow_three():
+    tool = _tool()
+    device = _Device()
+
+    assert tool.send_updatedps(device, (1, 2, 5)) is True
+    assert device.updated == [[1, 2, 5]]
