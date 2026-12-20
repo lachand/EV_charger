@@ -28,6 +28,15 @@ Two optional experiments, for a charger whose values look frozen while it is idl
     --write-188   once, after the first read, write DP 188 = true, which tuya-local
                   documents as a "Refresh" button. Only some firmwares report DP 188.
 
+For a charger that is not a depow (#139: an Andalung whose app shows a voltage and a power
+that no read contains), name the data points to ask for instead of 102, 106 and 109. It
+takes numbers and ranges, and it implies ``--updatedps``:
+
+    --refresh-dps 1-30,100-130   ask the module to refresh each of these DPs before every read
+
+The module only answers for the DPs it has, so asking for too many is harmless; a DP that
+appears in the output after this and was not there before is one worth reporting.
+
 A write may also wake the charger's controller, which then reports its values once
 (#118). Two more experiments repeat a harmless write, to see whether the refresh happens
 every time and not by chance. Both end with "N refreshes sent, M followed by a change":
@@ -69,10 +78,31 @@ REFRESH_WRITE_DP = "188"
 SETPOINT_DP = "150"
 
 
-def send_updatedps(device: Any) -> bool:
+def parse_dp_list(text: str) -> tuple[int, ...]:
+    """DP numbers from "102,106" or "1-30,100-110" (inclusive ranges), sorted, no repeats."""
+    numbers: set[int] = set()
+    for part in text.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            low, _, high = part.partition("-")
+            first = int(low)
+            last = int(high) if high else first
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"not a DP number or range: {part!r}") from None
+        if first < 1 or last < first or last > 255:
+            raise argparse.ArgumentTypeError(f"DP numbers go from 1 to 255, got {part!r}")
+        numbers.update(range(first, last + 1))
+    if not numbers:
+        raise argparse.ArgumentTypeError("no DP number given")
+    return tuple(sorted(numbers))
+
+
+def send_updatedps(device: Any, dps: tuple[int, ...] = REFRESH_DPS) -> bool:
     """Ask the module to refresh its cached DPs. True when the request was sent."""
     try:
-        device.updatedps(list(REFRESH_DPS))
+        device.updatedps(list(dps))
     except Exception as err:  # an experiment: report, never abort the capture
         print(f"  updatedps failed: {err}")
         return False
@@ -128,6 +158,12 @@ def main() -> int:
         help="before every read, ask the module to refresh DP 102, 106 and 109 (experiment)",
     )
     parser.add_argument(
+        "--refresh-dps",
+        type=parse_dp_list,
+        metavar="LIST",
+        help="like --updatedps, for these DPs instead, e.g. 1-30,100-130 (experiment)",
+    )
+    parser.add_argument(
         "--write-188",
         action="store_true",
         help="once, after the first read, write DP 188 = true, the Refresh button (experiment)",
@@ -145,6 +181,8 @@ def main() -> int:
         help="write the current setpoint back with its own value every SECONDS (experiment)",
     )
     args = parser.parse_args()
+    refresh_dps = args.refresh_dps or REFRESH_DPS
+    refresh_before_reads = args.updatedps or args.refresh_dps is not None
 
     try:
         import tinytuya
@@ -174,8 +212,8 @@ def main() -> int:
     try:
         while time.monotonic() < deadline:
             now = time.strftime("%H:%M:%S")
-            if args.updatedps and send_updatedps(device):
-                print(f"{now}  refresh sent (updatedps {list(REFRESH_DPS)})")
+            if refresh_before_reads and send_updatedps(device, refresh_dps):
+                print(f"{now}  refresh sent (updatedps {list(refresh_dps)})")
             dps = _read(device)
             if dps is not None:
                 reads += 1
@@ -191,7 +229,7 @@ def main() -> int:
                     }
                     for key in moved:
                         changes[key] += 1
-                    if awaiting_change and any(key in map(str, REFRESH_DPS) for key in moved):
+                    if awaiting_change and any(key in map(str, refresh_dps) for key in moved):
                         followed += 1
                         awaiting_change = False
                     print(f"{now}  changed: {moved}" if moved else f"{now}  no change")
@@ -224,7 +262,7 @@ def main() -> int:
     for key in sorted(seen, key=lambda k: (len(k), k)):
         print(f"  DP {key}: {changes[key]}")
     if refreshes:
-        print(f"{refreshes} refreshes sent, {followed} followed by a change in DP 102, 106 or 109.")
+        print(f"{refreshes} refreshes sent, {followed} followed by a change in a refreshed DP.")
     return 0 if reads else 1
 
 
