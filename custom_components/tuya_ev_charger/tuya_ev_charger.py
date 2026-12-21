@@ -113,6 +113,7 @@ class TuyaEVChargerClient:
         self._needs_reconnect = False
         # The last read that carried the state DP, and how many partial reads followed it.
         self._last_complete_dps: dict[str, Any] | None = None
+        self._error_logged = False
         self._partial_polls = 0
 
     @property
@@ -553,8 +554,13 @@ class TuyaEVChargerClient:
             return None
 
         if "Error" in payload:
-            LOGGER.error("Charger returned an error payload: %s", payload["Error"])
+            # A charger that is switched off fails every poll for hours: say so once,
+            # not on each attempt. The line is logged again after the next good read.
+            level = logging.DEBUG if self._error_logged else logging.ERROR
+            self._error_logged = True
+            LOGGER.log(level, "Charger returned an error payload: %s", payload["Error"])
             return None
+        self._error_logged = False
 
         dps: Any = payload.get("dps", {})
         if not isinstance(dps, dict):

@@ -304,6 +304,25 @@ def test_another_kind_of_failure_does_not_carry_an_old_run_over(monkeypatch):
     assert "e1" not in module._UNDECRYPTABLE_RUNS
 
 
+def test_a_charger_that_keeps_failing_is_polled_less_often_and_a_good_read_restores_the_pace(
+    monkeypatch,
+):
+    from tuya_ev_charger.const import ConnectionFault
+    from tuya_ev_charger.coordinator import UpdateFailed
+
+    coord = _failing(monkeypatch, fault=ConnectionFault.UNREACHABLE)
+    coord._base_interval_s = 30
+    coord.update_interval = timedelta(seconds=30)
+    seen = []
+    for _ in range(7):
+        coord.client.metrics_results = [None, None]
+        with pytest.raises(UpdateFailed):
+            asyncio.run(coord._async_update_data())
+        seen.append(int(coord.update_interval.total_seconds()))
+
+    assert seen == [30, 30, 30, 30, 30, 60, 60]
+
+
 def test_the_client_is_rebuilt_once_before_the_reauth_and_a_good_read_recovers(monkeypatch):
     """#52: a reload cleared the stuck state with the same key, so rebuild the client
     after the grace period and only ask for the key if that does not help."""

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -14,13 +16,13 @@ from custom_components.tuya_ev_charger.const import DOMAIN
 from .conftest import AFYEEV_CHARGING, DEPOW_NO_STATE_STRING, QCCDZ_IDLE, FakeDevice
 
 
-def _entry(profile: str) -> MockConfigEntry:
+def _entry(profile: str, device_id: str = "bf0123456789abcdef") -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN,
-        unique_id="bf0123456789abcdef",
+        unique_id=device_id,
         data={
             "host": "192.168.1.50",
-            "device_id": "bf0123456789abcdef",
+            "device_id": device_id,
             "local_key": "0123456789abcdef",
             "protocol_version": "3.5",
             "charger_profile": profile,
@@ -142,26 +144,116 @@ async def test_the_alarm_sensor_keeps_the_last_alarm_with_its_reason(
     assert state.attributes["last_alarm"] == alarm
 
 
-async def test_reconnect_wakes_an_entry_that_waits_for_its_charger(
-    hass: HomeAssistant, fake_charger: type[FakeDevice]
+_OFFLINE = {"Error": "Network Error: Unable to Connect", "Err": "901"}
+
+
+def _switch_off(fake_charger: type[FakeDevice]) -> None:
+    fake_charger.status = lambda self: dict(_OFFLINE)  # type: ignore[method-assign]
+
+
+def _switch_on(fake_charger: type[FakeDevice], dps: dict[str, Any]) -> None:
+    fake_charger.status = lambda self: {"dps": dict(dps)}  # type: ignore[method-assign]
+
+
+async def test_a_charger_that_is_off_at_startup_loads_with_unavailable_entities(
+    hass: HomeAssistant, fake_charger: type[FakeDevice], caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A charger switched off at the wall leaves its entry waiting for a retry (#143);
-    the ``reconnect`` action connects it as soon as it answers, without a reload by hand."""
-    fake_charger.status = lambda self: {  # type: ignore[method-assign]
-        "Error": "Network Error: Unable to Connect",
-        "Err": "901",
-    }
+    """A charger switched off at the wall must not leave its entry to Home Assistant's own
+    retry, which waits up to 10 minutes between attempts (#143)."""
+    _switch_off(fake_charger)
     entry = _entry("afyeev_v1")
     entry.add_to_hass(hass)
-    assert not await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.state is ConfigEntryState.SETUP_RETRY
 
-    # The charger powers up.
-    fake_charger.status = lambda self: {"dps": dict(AFYEEV_CHARGING)}  # type: ignore[method-assign]
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    states = {
+        e.unique_id.removeprefix(entry.data["device_id"] + "_"): hass.states.get(e.entity_id)
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.disabled_by is None
+    }
+    assert states
+    # Every reading is unavailable, except the one that exists to say why.
+    available = {key for key, state in states.items() if state.state != "unavailable"}
+    assert available == {"connection_health"}
+    # No entity choked on the missing reading while Home Assistant wrote its state.
+    assert [
+        r.getMessage()
+        for r in caplog.records
+        if r.name.startswith("homeassistant") and r.levelno >= logging.ERROR
+    ] == []
+
+
+async def test_a_charger_that_was_off_at_startup_is_picked_up_by_the_next_poll(
+    hass: HomeAssistant, fake_charger: type[FakeDevice]
+) -> None:
+    _switch_off(fake_charger)
+    entry = _entry("afyeev_v1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    _switch_on(fake_charger, AFYEEV_CHARGING)
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data.coordinator.last_update_success
+    states = {s.state for s in hass.states.async_all("sensor")}
+    assert "charging" in states
+
+
+def _disabled_by_integration(hass: HomeAssistant, entry: MockConfigEntry) -> set[str]:
+    return {
+        e.unique_id.removeprefix(entry.data["device_id"] + "_")
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    }
+
+
+async def test_a_charger_set_up_while_off_ends_up_with_the_entities_it_would_have_had_on(
+    hass: HomeAssistant, fake_charger: type[FakeDevice]
+) -> None:
+    """What the charger lacks (phases, data points) is only learnt from its first answer, so
+    the clean-up that disables those entities has to wait for it."""
+    _switch_on(fake_charger, QCCDZ_IDLE)
+    online = _entry("qccdz_v1", device_id="bf0000000000000001")
+    online.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(online.entry_id)
+    await hass.async_block_till_done()
+    expected = _disabled_by_integration(hass, online)
+    assert expected  # this charger lacks things, or the test proves nothing
+
+    _switch_off(fake_charger)
+    late = _entry("qccdz_v1", device_id="bf0000000000000002")
+    late.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(late.entry_id)
+    await hass.async_block_till_done()
+
+    _switch_on(fake_charger, QCCDZ_IDLE)
+    await late.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert _disabled_by_integration(hass, late) == expected
+
+
+async def test_reconnect_polls_a_charger_that_was_off_at_startup_without_waiting(
+    hass: HomeAssistant, fake_charger: type[FakeDevice]
+) -> None:
+    """The ``reconnect`` action connects it as soon as it answers (#143)."""
+    _switch_off(fake_charger)
+    entry = _entry("afyeev_v1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.coordinator.last_update_success
+
+    _switch_on(fake_charger, AFYEEV_CHARGING)
     await hass.services.async_call(DOMAIN, "reconnect", {}, blocking=True)
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.coordinator.last_update_success
 
 
 ANDALUNG_CHARGING: dict[str, Any] = {

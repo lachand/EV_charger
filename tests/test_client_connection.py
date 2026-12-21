@@ -298,6 +298,38 @@ def test_a_malformed_status_payload_reads_as_no_data(payload):
     assert asyncio.run(client.async_get_metrics()) is None
 
 
+def test_a_charger_that_stays_off_is_reported_once_not_on_every_poll(caplog):
+    """A charger switched off fails every poll for hours: one error line, not hundreds."""
+    client = _client()
+    asyncio.run(client.async_connect())
+    device = _Device.instances[0]
+    device.status_result = {"Error": "Network Error: Unable to Connect", "Err": "901"}
+
+    with caplog.at_level("DEBUG"):
+        for _ in range(3):
+            asyncio.run(client.async_get_raw_dps())
+
+    levels = [r.levelname for r in caplog.records if "error payload" in r.getMessage()]
+    assert levels == ["ERROR", "DEBUG", "DEBUG"]
+
+
+def test_the_error_is_reported_again_when_the_charger_fails_again_after_answering(caplog):
+    client = _client()
+    asyncio.run(client.async_connect())
+    device = _Device.instances[0]
+    device.status_result = {"Error": "Network Error: Unable to Connect"}
+    asyncio.run(client.async_get_raw_dps())
+    device.status_result = {"dps": {"109": "IDLE"}}
+    asyncio.run(client.async_get_raw_dps())
+    device.status_result = {"Error": "Network Error: Unable to Connect"}
+    caplog.clear()
+
+    with caplog.at_level("DEBUG"):
+        asyncio.run(client.async_get_raw_dps())
+
+    assert [r.levelname for r in caplog.records if "error payload" in r.getMessage()] == ["ERROR"]
+
+
 def test_a_status_without_a_dps_key_is_an_empty_reading():
     client = _client()
     asyncio.run(client.async_connect())

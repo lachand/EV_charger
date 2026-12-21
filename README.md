@@ -165,6 +165,13 @@ immediately when the charger's MAC is known. The same request wakes the integrat
 that is switched off when idle is connected as soon as it powers up, instead of at the next
 retry Home Assistant schedules (which grows up to 10 minutes on recent versions), with no automation needed.
 
+A charger that is off when Home Assistant starts (or when the integration is set up) no longer
+holds the entry back: the entry loads with its entities unavailable, and the integration asks the
+charger again on its own, every 30 s at first, then every minute and every two minutes if it stays
+silent (the `connection_health` sensor keeps saying why). Home Assistant's own retry, which waits up
+to 10 minutes, is not involved any more. A charger whose key was rejected is still reported at once,
+with the request for the new key.
+
 When the charger is on another network from Home Assistant (a VLAN), its DHCP request never
 arrives. Call [`reconnect`](#reconnect) from an automation instead, for example when a power
 sensor on the charger's line starts to read something.
