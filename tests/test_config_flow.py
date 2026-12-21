@@ -425,13 +425,131 @@ def _entry():
     )
 
 
-def test_reauth_asks_only_for_the_local_key(monkeypatch):
+def test_reauth_does_not_ask_for_the_address_or_identity(monkeypatch):
     flow = _flow(monkeypatch, entry=_entry())
 
     result = asyncio.run(flow.async_step_reauth(_entry().data))
 
     assert result["step_id"] == "reauth_confirm"
-    assert result["description_placeholders"] == {"host": "192.168.1.50"}
+    assert result["description_placeholders"]["host"] == "192.168.1.50"
+    fields = {str(key) for key in result["data_schema"].schema}
+    assert fields == {"local_key", "cloud_api_key", "cloud_api_secret", "cloud_region"}
+
+
+CLOUD = {
+    "cloud_api_key": "access-id",
+    "cloud_api_secret": "access-secret",
+    "cloud_region": "eu",
+}
+
+
+def _cloud_returns(monkeypatch, key=None, error=None):
+    """Fake the Tuya Cloud lookup the flow uses; returns the calls it received."""
+    from tuya_ev_charger import config_flow as cf
+
+    calls: list[tuple] = []
+
+    async def _fetch(_hass, region, api_key, api_secret, device_id):
+        calls.append((region, api_key, api_secret, device_id))
+        if error is not None:
+            raise error
+        return key
+
+    monkeypatch.setattr(cf, "async_fetch_local_key", _fetch)
+    return calls
+
+
+def test_reauth_reads_the_new_key_from_the_cloud_and_remembers_the_access(monkeypatch):
+    calls = _validate_raising(monkeypatch)
+    cloud = _cloud_returns(monkeypatch, key="key-from-cloud")
+    flow = _flow(monkeypatch, entry=_entry())
+
+    result = asyncio.run(flow.async_step_reauth_confirm(dict(CLOUD)))
+
+    assert result["type"] == "update_reload_and_abort"
+    assert result["data"] == {**CREDENTIALS, **CLOUD, "local_key": "key-from-cloud"}
+    assert cloud == [("eu", "access-id", "access-secret", CREDENTIALS["device_id"])]
+    assert calls[0]["local_key"] == "key-from-cloud"
+
+
+def test_reauth_with_nothing_typed_reuses_the_cloud_access_saved_at_setup(monkeypatch):
+    _validate_raising(monkeypatch)
+    cloud = _cloud_returns(monkeypatch, key="fresh")
+    entry = _entry()
+    entry.data.update(CLOUD)
+    flow = _flow(monkeypatch, entry=entry)
+
+    result = asyncio.run(flow.async_step_reauth_confirm({}))
+
+    assert result["type"] == "update_reload_and_abort"
+    assert result["data"]["local_key"] == "fresh"
+    assert cloud[0][1:3] == ("access-id", "access-secret")
+
+
+def test_reauth_prefers_a_typed_key_and_does_not_call_the_cloud(monkeypatch):
+    _validate_raising(monkeypatch)
+    cloud = _cloud_returns(monkeypatch, key="from-cloud")
+    flow = _flow(monkeypatch, entry=_entry())
+
+    result = asyncio.run(flow.async_step_reauth_confirm({"local_key": "typed", **CLOUD}))
+
+    assert result["data"]["local_key"] == "typed"
+    assert result["data"]["cloud_api_key"] == "access-id"
+    assert cloud == []
+
+
+def test_reauth_with_neither_a_key_nor_cloud_access_says_what_is_missing(monkeypatch):
+    _validate_raising(monkeypatch)
+    flow = _flow(monkeypatch, entry=_entry())
+
+    result = asyncio.run(flow.async_step_reauth_confirm({}))
+
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {"base": "local_key_required"}
+
+
+def test_reauth_refuses_half_of_the_cloud_access(monkeypatch):
+    _validate_raising(monkeypatch)
+    flow = _flow(monkeypatch, entry=_entry())
+
+    result = asyncio.run(flow.async_step_reauth_confirm({"cloud_api_key": "access-id"}))
+
+    assert result["errors"] == {"base": "cloud_incomplete"}
+
+
+def test_reauth_reports_a_cloud_that_cannot_be_reached(monkeypatch):
+    from tuya_ev_charger import config_flow as cf
+
+    _validate_raising(monkeypatch)
+    _cloud_returns(monkeypatch, error=cf.TuyaCloudError("sign invalid"))
+    flow = _flow(monkeypatch, entry=_entry())
+
+    result = asyncio.run(flow.async_step_reauth_confirm(dict(CLOUD)))
+
+    assert result["errors"] == {"base": "cloud_auth_failed"}
+
+
+def test_reauth_reports_a_cloud_that_does_not_list_the_charger(monkeypatch):
+    # The charger was removed and added back: the project may not see it any more.
+    _validate_raising(monkeypatch)
+    _cloud_returns(monkeypatch, key=None)
+    flow = _flow(monkeypatch, entry=_entry())
+
+    result = asyncio.run(flow.async_step_reauth_confirm(dict(CLOUD)))
+
+    assert result["errors"] == {"base": "cloud_key_not_found"}
+
+
+def test_reauth_does_not_save_cloud_access_when_the_new_key_does_not_work(monkeypatch):
+    from tuya_ev_charger import config_flow as cf
+
+    _validate_raising(monkeypatch, cf.InvalidCredentialsError())
+    _cloud_returns(monkeypatch, key="stale-key")
+    flow = _flow(monkeypatch, entry=_entry())
+
+    result = asyncio.run(flow.async_step_reauth_confirm(dict(CLOUD)))
+
+    assert result["errors"] == {"base": "invalid_credentials"}
 
 
 def test_reauth_with_a_working_key_updates_the_entry_and_keeps_the_rest(monkeypatch):
@@ -472,6 +590,46 @@ def test_reconfigure_overwrites_the_submitted_fields_and_keeps_the_others(monkey
     assert result["type"] == "update_reload_and_abort"
     assert result["data"]["host"] == "192.168.1.99"
     assert result["data"]["mac"] == "aa:bb:cc:dd:ee:ff"
+
+
+def test_reconfigure_leaves_the_saved_cloud_access_alone_when_the_fields_are_empty(monkeypatch):
+    _validate_raising(monkeypatch)
+    entry = _entry()
+    entry.data.update(CLOUD)
+    flow = _flow(monkeypatch, entry=entry)
+
+    result = asyncio.run(
+        flow.async_step_reconfigure(
+            {**CREDENTIALS, "cloud_api_key": "", "cloud_api_secret": "", "cloud_region": "us"}
+        )
+    )
+
+    assert result["data"]["cloud_api_key"] == "access-id"
+    assert result["data"]["cloud_api_secret"] == "access-secret"
+    assert result["data"]["cloud_region"] == "eu"
+
+
+def test_reconfigure_saves_cloud_access_typed_in_for_a_charger_set_up_without_it(monkeypatch):
+    _validate_raising(monkeypatch)
+    flow = _flow(monkeypatch, entry=_entry())
+
+    result = asyncio.run(flow.async_step_reconfigure({**CREDENTIALS, **CLOUD}))
+
+    assert result["data"]["cloud_api_key"] == "access-id"
+    assert result["data"]["cloud_api_secret"] == "access-secret"
+
+
+def test_reconfigure_does_not_invent_cloud_access_nobody_typed(monkeypatch):
+    _validate_raising(monkeypatch)
+    flow = _flow(monkeypatch, entry=_entry())
+
+    result = asyncio.run(
+        flow.async_step_reconfigure(
+            {**CREDENTIALS, "cloud_api_key": "", "cloud_api_secret": "", "cloud_region": "eu"}
+        )
+    )
+
+    assert not {"cloud_api_key", "cloud_api_secret", "cloud_region"} & set(result["data"])
 
 
 def test_reconfigure_does_not_save_what_it_could_not_validate(monkeypatch):

@@ -51,14 +51,20 @@
           "device_id": "Device ID",
           "local_key": "Local key",
           "protocol_version": "Protocol version (default: 3.5)",
-          "charger_profile": "Charger profile / DP mapping"
+          "charger_profile": "Charger profile / DP mapping",
+          "cloud_api_key": "Access ID (API key, optional)",
+          "cloud_api_secret": "Access Secret (optional)",
+          "cloud_region": "Data centre region"
         }
       },
       "reauth_confirm": {
         "title": "Re-enter the local key",
-        "description": "The charger at {host} is answering but its replies can no longer be decrypted, which happens when it is re-paired. Enter the new local key. If the key has not changed, power-cycle the charger: its Wi-Fi module can get stuck and refuse the session until it restarts.",
+        "description": "The charger at {host} is answering but its replies can no longer be decrypted, which happens when it is re-paired: the key changes. Type the new local key, or leave it empty and give the Tuya Cloud Access ID and Access Secret (from iot.tuya.com) so it is read from the cloud. Cloud access saved when the charger was set up is reused if you leave these empty. If the key has not changed, power-cycle the charger: its Wi-Fi module can get stuck and refuse the session until it restarts.",
         "data": {
-          "local_key": "Local key"
+          "local_key": "Local key (leave empty to read it from the cloud)",
+          "cloud_api_key": "Access ID (API key, optional)",
+          "cloud_api_secret": "Access Secret (optional)",
+          "cloud_region": "Data centre region"
         }
       }
     },
@@ -70,7 +76,10 @@
       "unknown": "Unexpected error.",
       "connection_refused": "The charger refused the connection. These chargers accept a single local connection at a time - close the Smart Life app and disable any other Tuya integration pointing at it, then retry.",
       "invalid_credentials": "The charger answered but its replies could not be decrypted. That usually means the local key or protocol version is wrong (re-pairing rotates the key) -- but the same message also shows up for a transient session hiccup, e.g. something else briefly holding the charger's single local connection. If you are confident the key has not changed, wait a minute and try again before re-pairing.",
-      "device_id_in_use": "Another charger already uses this device ID. Enter the device ID of the new unit, not one that is configured elsewhere."
+      "device_id_in_use": "Another charger already uses this device ID. Enter the device ID of the new unit, not one that is configured elsewhere.",
+      "cloud_incomplete": "Give both the Access ID and the Access Secret, or neither.",
+      "local_key_required": "Type the new local key, or give the Tuya Cloud Access ID and Access Secret so it can be read from the cloud.",
+      "cloud_key_not_found": "The Tuya Cloud answered but does not list this charger. Check that your Smart Life / Tuya app account is linked to the cloud project and that the charger was added to that account."
     },
     "abort": {
       "already_configured": "This charger is already configured.",

@@ -68,6 +68,11 @@ _PLUGGED_STATUSES = frozenset({"plugged_in", "charging", "waiting", "paused", "c
 
 LOGGER = logging.getLogger(__name__)
 
+# The run of undecryptable replies in progress, per config entry: (failed polls,
+# loop time of the first one, whether the client was already rebuilt). Kept outside
+# the coordinator because a failing first refresh gets a new coordinator each retry.
+_UNDECRYPTABLE_RUNS: dict[str, tuple[int, float, bool]] = {}
+
 # Consecutive answered polls with no mapped data point before the profile is
 # reported as the likely culprit (#115, #110): a few minutes at the default pace.
 PROFILE_MISMATCH_POLLS = 6
@@ -151,6 +156,7 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         self._polls_ok = 0
         self._polls_failed = 0
         self._consecutive_failures = 0
+        self._restore_undecryptable_run()
         self._last_success_at: datetime | None = None
         self._last_failure_at: datetime | None = None
         self._relocations = 0
@@ -236,6 +242,7 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         else:
             self._undecryptable_since = None
             self._reconnect_tried = False
+        self._remember_undecryptable_run()
         raise UpdateFailed(message)
 
     async def _async_reconnect_and_fetch(self) -> EVMetrics | None:
@@ -443,12 +450,36 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             self._readings_fingerprint = fingerprint
             self._readings_changed_at = self.hass.loop.time()
 
+    def _remember_undecryptable_run(self) -> None:
+        """Keep the run of undecryptable replies across a failed setup.
+
+        While the first refresh keeps failing, Home Assistant builds a brand-new
+        coordinator on every retry, so counters held on the instance restart at
+        one and the reauthentication threshold can never be reached: a charger
+        whose key was rotated by a re-pairing would sit in "retrying" for ever
+        instead of asking for the new key. Only a run in progress is kept.
+        """
+        if self._undecryptable_since is None:
+            _UNDECRYPTABLE_RUNS.pop(self.entry.entry_id, None)
+            return
+        _UNDECRYPTABLE_RUNS[self.entry.entry_id] = (
+            self._consecutive_failures,
+            self._undecryptable_since,
+            self._reconnect_tried,
+        )
+
+    def _restore_undecryptable_run(self) -> None:
+        run = _UNDECRYPTABLE_RUNS.get(self.entry.entry_id)
+        if run is not None:
+            self._consecutive_failures, self._undecryptable_since, self._reconnect_tried = run
+
     def _async_note_success(self) -> None:
         """The charger answered: drop any stale diagnosis and repair issue."""
         self._polls_ok += 1
         self._consecutive_failures = 0
         self._undecryptable_since = None
         self._reconnect_tried = False
+        _UNDECRYPTABLE_RUNS.pop(self.entry.entry_id, None)
         self._last_success_at = dt_util.now()
         if self._last_fault is not None:
             self._last_fault = None

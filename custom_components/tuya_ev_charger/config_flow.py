@@ -12,7 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
-from .cloud import TuyaCloudError, async_fetch_devices
+from .cloud import TuyaCloudError, async_fetch_devices, async_fetch_local_key
 from .const import (
     CHARGER_PROFILES,
     CLOUD_REGIONS,
@@ -84,6 +84,27 @@ def _build_credentials_schema(
             ): vol.In(CHARGER_PROFILES),
         }
     )
+
+
+def _cloud_fields(
+    typed: Mapping[str, Any],
+    stored: Mapping[str, Any],
+) -> dict[Any, Any]:
+    """The optional Tuya Cloud fields of the reauth and reconfigure forms.
+
+    Neither the saved Access ID nor the secret is put back into the form: an empty
+    field means "use what is saved", which the flow resolves on submit.
+    """
+    return {
+        vol.Optional(CONF_CLOUD_API_KEY, default=typed.get(CONF_CLOUD_API_KEY, "")): str,
+        vol.Optional(CONF_CLOUD_API_SECRET, default=typed.get(CONF_CLOUD_API_SECRET, "")): str,
+        vol.Optional(
+            CONF_CLOUD_REGION,
+            default=typed.get(CONF_CLOUD_REGION)
+            or stored.get(CONF_CLOUD_REGION)
+            or DEFAULT_CLOUD_REGION,
+        ): vol.In(CLOUD_REGIONS),
+    }
 
 
 def _format_scan_mac(value: Any) -> str | None:
@@ -396,38 +417,97 @@ class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self,
         user_input: dict[str, Any] | None = None,
     ) -> config_entries.ConfigFlowResult:
+        """Take the new local key, typed in or fetched from the Tuya Cloud.
+
+        Either the key is typed, or the cloud credentials are given (or were saved
+        when the charger was set up) and the key is read from the cloud: the user
+        does not have to dig it out of the Tuya developer console.
+        """
         entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
+        stored = entry.data
 
         if user_input is not None:
-            candidate = {**entry.data, **user_input}
-            try:
-                await _async_validate_input(self.hass, candidate)
-            except ConnectionRefusedByChargerError:
-                errors["base"] = "connection_refused"
-            except InvalidCredentialsError:
-                errors["base"] = "invalid_credentials"
-            except CannotConnectError:
-                errors["base"] = "cannot_connect"
-            except Exception:
-                LOGGER.exception("Unexpected error while validating charger config.")
-                errors["base"] = "unknown"
-            else:
-                return self.async_update_reload_and_abort(entry, data=candidate)
+            typed_key = str(user_input.get(CONF_LOCAL_KEY, "") or "").strip()
+            api_key = str(user_input.get(CONF_CLOUD_API_KEY, "") or "").strip() or str(
+                stored.get(CONF_CLOUD_API_KEY, "") or ""
+            )
+            api_secret = str(user_input.get(CONF_CLOUD_API_SECRET, "") or "").strip() or str(
+                stored.get(CONF_CLOUD_API_SECRET, "") or ""
+            )
+            region = (
+                str(user_input.get(CONF_CLOUD_REGION, "") or "").strip()
+                or str(stored.get(CONF_CLOUD_REGION, "") or "")
+                or DEFAULT_CLOUD_REGION
+            )
+            has_cloud = bool(api_key and api_secret)
+            new_key = typed_key
 
-        # Only the key is asked for: the address and identity have not changed,
-        # and re-typing them would be a chance to get them wrong.
+            if bool(api_key) != bool(api_secret):
+                errors["base"] = "cloud_incomplete"
+            elif not new_key and not has_cloud:
+                errors["base"] = "local_key_required"
+            elif not new_key:
+                try:
+                    new_key = (
+                        await async_fetch_local_key(
+                            self.hass,
+                            region,
+                            api_key,
+                            api_secret,
+                            str(stored.get(CONF_DEVICE_ID, "")),
+                        )
+                        or ""
+                    )
+                except TuyaCloudError as err:
+                    LOGGER.debug("Tuya Cloud lookup failed during reauth: %s", err)
+                    errors["base"] = "cloud_auth_failed"
+                else:
+                    if not new_key:
+                        errors["base"] = "cloud_key_not_found"
+
+            if not errors:
+                candidate = {**stored, CONF_LOCAL_KEY: new_key}
+                if has_cloud:
+                    candidate.update(
+                        {
+                            CONF_CLOUD_API_KEY: api_key,
+                            CONF_CLOUD_API_SECRET: api_secret,
+                            CONF_CLOUD_REGION: region,
+                        }
+                    )
+                try:
+                    await _async_validate_input(self.hass, candidate)
+                except ConnectionRefusedByChargerError:
+                    errors["base"] = "connection_refused"
+                except InvalidCredentialsError:
+                    errors["base"] = "invalid_credentials"
+                except CannotConnectError:
+                    errors["base"] = "cannot_connect"
+                except Exception:
+                    LOGGER.exception("Unexpected error while validating charger config.")
+                    errors["base"] = "unknown"
+                else:
+                    return self.async_update_reload_and_abort(entry, data=candidate)
+
+        # The address and identity have not changed, and re-typing them would be a
+        # chance to get them wrong. The saved cloud secret is never shown again:
+        # leaving the cloud fields empty reuses it.
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=vol.Schema(
                 {
-                    vol.Required(
+                    vol.Optional(
                         CONF_LOCAL_KEY,
                         default=(user_input or {}).get(CONF_LOCAL_KEY, ""),
                     ): str,
+                    **_cloud_fields(user_input or {}, stored),
                 }
             ),
-            description_placeholders={"host": str(entry.data.get(CONF_HOST, ""))},
+            description_placeholders={
+                "host": str(stored.get(CONF_HOST, "")),
+                "cloud_saved": "yes" if stored.get(CONF_CLOUD_API_KEY) else "no",
+            },
             errors=errors,
         )
 
@@ -470,6 +550,17 @@ class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     # Keep everything we are not asking about (cloud credentials,
                     # learned MAC) and only overwrite the submitted fields.
                     data = {**entry.data, **user_input}
+                    # Cloud access is only saved when both halves were typed: an
+                    # empty form must not wipe what the charger was set up with.
+                    if not (
+                        str(user_input.get(CONF_CLOUD_API_KEY, "") or "").strip()
+                        and str(user_input.get(CONF_CLOUD_API_SECRET, "") or "").strip()
+                    ):
+                        for key in (CONF_CLOUD_API_KEY, CONF_CLOUD_API_SECRET, CONF_CLOUD_REGION):
+                            if key in entry.data:
+                                data[key] = entry.data[key]
+                            else:
+                                data.pop(key, None)
                     if swapped:
                         # An entry that was never set up since this was added has no
                         # identity yet: it is the device id the entities carry today.
@@ -482,7 +573,12 @@ class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_build_credentials_schema(user_input or entry.data),
+            data_schema=vol.Schema(
+                {
+                    **_build_credentials_schema(user_input or entry.data).schema,
+                    **_cloud_fields(user_input or {}, entry.data),
+                }
+            ),
             errors=errors,
         )
 
