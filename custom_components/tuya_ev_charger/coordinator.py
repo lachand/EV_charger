@@ -47,7 +47,7 @@ from .const import (
 from .discovery import async_scan_devices_by_id
 from .estimated_power import with_estimated_power
 from .option_values import option_bool, option_float, option_text
-from .polling import poll_interval_s
+from .polling import offline_interval_s, poll_interval_s
 from .profile_assistant import match_builtin_profile
 from .repairs import (
     ISSUE_CONNECTION_REFUSED,
@@ -199,6 +199,7 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             if metrics is not None:
                 self._async_note_success()
                 await self._async_on_metrics(metrics)
+                self._async_retune_interval(metrics)
                 return metrics
 
         # Still failing while the control port answers: the payload does not
@@ -208,11 +209,13 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             if metrics is not None:
                 self._async_note_success()
                 await self._async_on_metrics(metrics)
+                self._async_retune_interval(metrics)
                 return metrics
 
         self._polls_failed += 1
         self._consecutive_failures += 1
         self._last_failure_at = dt_util.now()
+        self._async_slow_down_polling()
 
         message = await self._async_failure_message()
         if self._last_fault == ConnectionFault.UNDECRYPTABLE:
@@ -262,6 +265,7 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             return None
         self._async_note_success()
         await self._async_on_metrics(metrics)
+        self._async_retune_interval(metrics)
         return metrics
 
     async def _async_failure_message(self) -> str:
@@ -321,6 +325,23 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         self._last_fault = fault
         self._last_fault_at = now
         return fault
+
+    def _async_slow_down_polling(self) -> None:
+        """Ask a charger that does not answer less and less often (see `offline_interval_s`)."""
+        wanted = timedelta(
+            seconds=offline_interval_s(
+                base_interval_s=self._base_interval_s,
+                consecutive_failures=self._consecutive_failures,
+            )
+        )
+        if wanted != self.update_interval:
+            LOGGER.debug(
+                "Poll interval %s -> %s (%d polls failed in a row)",
+                self.update_interval,
+                wanted,
+                self._consecutive_failures,
+            )
+            self.update_interval = wanted
 
     def _async_retune_interval(self, metrics: EVMetrics) -> None:
         """Match the poll interval to what the charger is doing.

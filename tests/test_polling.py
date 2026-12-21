@@ -130,3 +130,32 @@ def test_the_release_can_be_cancelled_early():
     asyncio.run(coordinator.async_release_connection(duration_s=600))
     coordinator.async_resume_connection()
     assert coordinator.connection_released is False
+
+
+# --- a charger that does not answer ---------------------------------------------
+
+
+def _offline(failures, *, base=30):
+    from tuya_ev_charger.polling import offline_interval_s
+
+    return offline_interval_s(base_interval_s=base, consecutive_failures=failures)
+
+
+def test_a_charger_that_just_stopped_answering_is_asked_again_at_the_configured_pace():
+    assert [_offline(n) for n in (1, 3, 5)] == [30, 30, 30]
+
+
+def test_a_charger_that_stays_silent_is_asked_less_and_less_often():
+    assert _offline(6) == 60
+    assert _offline(20) == 60
+    assert _offline(21) == 120
+    assert _offline(500) == 120
+
+
+def test_the_offline_pace_never_beats_a_slower_configured_interval():
+    assert _offline(1, base=200) == 200
+    assert _offline(30, base=200) == 200
+
+
+def test_a_short_configured_interval_is_not_hammered_on_a_charger_that_is_off():
+    assert _offline(1, base=5) == 30

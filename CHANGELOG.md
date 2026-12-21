@@ -9,6 +9,13 @@ published normally** and HACS offers them without enabling beta versions.
 
 ## Unreleased
 
+- **A charger that is switched off no longer keeps the integration from loading (#143).** Until now
+  the entry waited for Home Assistant's own retry, which spaces its attempts out to 10 minutes, so a
+  charger that powered up was found minutes later. The entry now loads at once with its entities
+  unavailable and the integration asks the charger again itself (every 30 s, then every minute, then
+  every two minutes while it stays silent). The entities a charger lacks are still removed, on its
+  first answer. A key that is refused is still reported right away. The "Charger returned an error
+  payload" line is logged once per run of failures instead of on every poll.
 - The documentation said Home Assistant retries a charger that is switched off every 80 s at most.
   On recent versions the delay grows to 10 minutes (measured on 2026.12), so the `reconnect` action
   and the DHCP wake-up matter more than that figure suggested (#143).

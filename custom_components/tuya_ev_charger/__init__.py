@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
@@ -11,7 +12,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import format_mac
@@ -283,10 +284,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     # The coordinator relocates the charger by device_id if its DHCP IP changed,
-    # so the first refresh can succeed even from a stale host. Home Assistant
-    # turns a failed first refresh into ConfigEntryNotReady (or lets
-    # ConfigEntryAuthFailed through), so it needs no wrapper here.
-    await coordinator.async_config_entry_first_refresh()
+    # so the first refresh can succeed even from a stale host.
+    #
+    # A charger that does not answer does NOT keep the entry from loading: raising
+    # ConfigEntryNotReady would leave the retry to Home Assistant, which spaces its
+    # attempts out to 10 minutes, long after a charger switched off at the wall has
+    # powered back up (#143). The entry loads with every entity unavailable instead,
+    # and the coordinator asks again on its own, every 30 to 120 s. Only a refused key
+    # is passed on, because that one needs the user.
+    await coordinator.async_refresh()
+    if isinstance(coordinator.last_exception, ConfigEntryAuthFailed):
+        raise coordinator.last_exception
+    if not coordinator.last_update_success:
+        LOGGER.warning(
+            "The charger of %s does not answer at %s: its entities are unavailable "
+            "until it does, and it is asked again every %s s.",
+            entry.title,
+            client.host,
+            int(coordinator.update_interval.total_seconds()) if coordinator.update_interval else 0,
+        )
 
     # Persist any relocated IP and learn the MAC (used by DHCP auto-discovery).
     # Done before the update listener is registered so it does not trigger a reload.
@@ -341,6 +357,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_tidy_entities(hass, entry, coordinator)
+    if coordinator.data is None:
+        # Which capabilities the charger lacks is read off its first answer.
+        _async_tidy_on_first_read(entry, coordinator)
     # Settings that are switched on but cannot work. Re-checked on every reload,
     # so fixing one clears its notice without needing a restart.
     if runtime_data.solar_surplus_controller is not None:
@@ -349,6 +368,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
     LOGGER.debug("Tuya EV charger integration initialized: %s", entry.title)
     return True
+
+
+def _async_tidy_on_first_read(
+    entry: ConfigEntry,
+    coordinator: TuyaEVChargerDataUpdateCoordinator,
+) -> None:
+    """Run the entity tidy-up once the first reading arrives, for a charger set up while off."""
+    remove: Callable[[], None] | None = None
+
+    @callback
+    def _on_update() -> None:
+        nonlocal remove
+        if remove is None or coordinator.data is None:
+            return
+        remove()
+        remove = None
+        entry.async_create_background_task(
+            coordinator.hass,
+            _async_tidy_entities(coordinator.hass, entry, coordinator),
+            name=f"{DOMAIN}_tidy_on_first_read",
+        )
+
+    remove = coordinator.async_add_listener(_on_update)
+
+    @callback
+    def _stop() -> None:
+        nonlocal remove
+        if remove is not None:
+            remove()
+            remove = None
+
+    entry.async_on_unload(_stop)
 
 
 async def _async_tidy_entities(

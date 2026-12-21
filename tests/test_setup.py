@@ -46,6 +46,10 @@ def _entry(*, data=None, options=None, version=1):
     )
     entry.add_update_listener = lambda listener: ("listener", listener)
     entry.async_on_unload = lambda cb: entry.unloads.append(cb)
+    entry.background_tasks = []
+    entry.async_create_background_task = lambda hass, coro, name: entry.background_tasks.append(
+        coro
+    )
     return entry
 
 
@@ -221,7 +225,7 @@ def test_a_malformed_mac_is_ignored():
 # --- async_setup_entry ----------------------------------------------------------
 
 
-def _patch_setup(monkeypatch, *, connect_error=None, rec=None):
+def _patch_setup(monkeypatch, *, connect_error=None, rec=None, answers=True, auth_error=None):
     """Replace every collaborator `async_setup_entry` builds with a recorder."""
     import tuya_ev_charger as pkg
 
@@ -244,14 +248,23 @@ def _patch_setup(monkeypatch, *, connect_error=None, rec=None):
 
     class _Coordinator:
         def __init__(self, hass, client, entry, update_interval):
+            self.hass = hass
             self.client = client
             self.update_interval = update_interval
             self.new_local_key = None
             self.last_discovery = None
-            self.data = types.SimpleNamespace()
+            self.data = types.SimpleNamespace() if answers else None
+            self.last_update_success = answers
+            self.last_exception = auth_error
+            self.listeners: list = []
+            rec.coordinator = self
 
-        async def async_config_entry_first_refresh(self):
+        async def async_refresh(self):
             rec.note("first_refresh")
+
+        def async_add_listener(self, update_callback, context=None):
+            self.listeners.append(update_callback)
+            return lambda: self.listeners.remove(update_callback)
 
     class _Store:
         def __init__(self, name):
@@ -354,6 +367,67 @@ def test_setup_order_persists_the_network_identity_before_listening_for_changes(
         "reconcile(listener_registered=False)"
     )
     assert rec.events.index("controller_start") < rec.events.index("tidy")
+
+
+def test_a_charger_that_does_not_answer_still_loads_and_keeps_asking(monkeypatch, caplog):
+    """The charger being off must not leave the entry to Home Assistant's own retry (#143),
+    which waits up to 10 minutes between attempts."""
+    import tuya_ev_charger as pkg
+
+    rec = _patch_setup(monkeypatch, answers=False)
+    hass, entry = _Hass(), _entry()
+
+    with caplog.at_level("WARNING"):
+        assert asyncio.run(pkg.async_setup_entry(hass, entry)) is True
+
+    assert isinstance(entry.runtime_data, pkg.TuyaEVChargerRuntimeData)
+    assert hass.forwarded == [(entry, tuple(pkg.PLATFORMS))]
+    assert "does not answer at 192.168.1.10" in caplog.text
+    assert "controller_start" in rec.events
+
+
+def test_a_refused_key_still_stops_the_setup_so_the_user_is_asked(monkeypatch):
+    import tuya_ev_charger as pkg
+    from homeassistant.exceptions import ConfigEntryAuthFailed
+
+    _patch_setup(monkeypatch, answers=False, auth_error=ConfigEntryAuthFailed("key"))
+    entry = _entry()
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        asyncio.run(pkg.async_setup_entry(_Hass(), entry))
+
+    assert entry.runtime_data is None
+
+
+def test_the_entity_tidy_up_waits_for_the_first_reading_of_a_charger_set_up_off(monkeypatch):
+    """Which phases or data points the charger lacks is only known once it has answered."""
+    import tuya_ev_charger as pkg
+
+    rec = _patch_setup(monkeypatch, answers=False)
+    entry = _entry()
+    asyncio.run(pkg.async_setup_entry(_Hass(), entry))
+    coordinator = rec.coordinator
+    assert rec.events.count("tidy") == 1
+    (listener,) = coordinator.listeners
+
+    listener()  # a poll that failed again: nothing to tidy yet
+    assert entry.background_tasks == []
+
+    coordinator.data = types.SimpleNamespace()  # the charger answered
+    listener()
+    assert coordinator.listeners == []  # once only
+    (task,) = entry.background_tasks
+    asyncio.run(task)
+    assert rec.events.count("tidy") == 2
+
+
+def test_a_charger_that_answers_at_setup_needs_no_deferred_tidy_up(monkeypatch):
+    import tuya_ev_charger as pkg
+
+    rec = _patch_setup(monkeypatch)
+    asyncio.run(pkg.async_setup_entry(_Hass(), _entry()))
+
+    assert rec.coordinator.listeners == []
 
 
 def test_a_client_that_cannot_be_built_means_not_ready_not_a_crash(monkeypatch):

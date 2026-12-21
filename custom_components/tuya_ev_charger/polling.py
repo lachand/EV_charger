@@ -33,6 +33,30 @@ _ACTIVE_STATUSES = frozenset({"charging", "waiting"})
 _PRESENT_STATUSES = frozenset({"plugged_in", "paused", "charged"})
 
 
+# A charger that does not answer is asked again at a calmer pace than one that is
+# charging: each attempt costs a connection timeout, and an error in the log.
+# Fast at first, because a power cut or a reboot is over within a minute or two.
+OFFLINE_FAST_POLLS = 5
+OFFLINE_FAST_MIN_S = 30
+OFFLINE_SLOW_POLLS = 20
+OFFLINE_SLOW_S = 60
+OFFLINE_SLOWEST_S = 120
+
+
+def offline_interval_s(*, base_interval_s: int, consecutive_failures: int) -> int:
+    """Seconds to wait before asking a charger that has stopped answering again.
+
+    The configured interval for the first few failures (never below 30 s), then
+    every minute, then every two. The ``reconnect`` action and the DHCP wake-up
+    skip this wait when something knows the charger is back.
+    """
+    if consecutive_failures <= OFFLINE_FAST_POLLS:
+        return max(OFFLINE_FAST_MIN_S, min(MAX_INTERVAL_S, base_interval_s))
+    if consecutive_failures <= OFFLINE_SLOW_POLLS:
+        return max(OFFLINE_SLOW_S, base_interval_s)
+    return max(OFFLINE_SLOWEST_S, base_interval_s)
+
+
 def poll_interval_s(
     *,
     base_interval_s: int,
