@@ -9,6 +9,14 @@ published normally** and HACS offers them without enabling beta versions.
 
 ## Unreleased
 
+- A charger whose `local_key` was rotated by a re-pairing now asks for the new key. While the
+  integration was still retrying its setup, every retry started the failure count over, so the
+  "Reconfigure" request never came and the charger stayed in "retrying" for good. The count now
+  survives the retries.
+- The form that asks for the new key can read it from the Tuya Cloud: give the Access ID and Access
+  Secret instead of the key (cloud access saved at setup is reused when you leave them empty).
+  **Reconfigure** takes the same optional fields, so a charger set up without cloud access can
+  get them before it needs them.
 - `tools/capture_dps.py` has a `--refresh-dps 1-30,100-130` option: it asks the charger to
   refresh any data points before each read (until now only DP 102, 106 and 109). For a charger
   whose app shows values that no read contains, such as the Andalung (#139).

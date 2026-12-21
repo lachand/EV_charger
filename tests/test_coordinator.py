@@ -233,6 +233,77 @@ def test_undecryptable_polls_ask_for_reauthentication_once_the_grace_period_is_o
         asyncio.run(coord._async_update_data())
 
 
+def _rebuilt(monkeypatch, previous):
+    """The coordinator Home Assistant builds on the next setup retry.
+
+    A failing first refresh throws the coordinator away, so the next one starts
+    from nothing but what the module remembers; it shares the clock only so time
+    keeps moving.
+    """
+    from tuya_ev_charger.const import ConnectionFault
+
+    coord = _failing(monkeypatch, fault=ConnectionFault.UNDECRYPTABLE)
+    coord.clock = previous.clock
+    coord.hass.loop.time = previous.clock
+    coord._restore_undecryptable_run()
+    return coord
+
+
+def test_a_key_that_stays_undecryptable_across_setup_retries_asks_for_reauth(monkeypatch):
+    """The reported case: a re-paired charger sat in "retrying" and never asked for the key."""
+    from tuya_ev_charger.const import (
+        UNDECRYPTABLE_FAILURES_BEFORE_REAUTH,
+        UNDECRYPTABLE_GRACE_SECONDS,
+        ConnectionFault,
+    )
+    from tuya_ev_charger.coordinator import ConfigEntryAuthFailed, UpdateFailed
+
+    coord = _failing(monkeypatch, fault=ConnectionFault.UNDECRYPTABLE)
+    first = coord
+    for _ in range(UNDECRYPTABLE_FAILURES_BEFORE_REAUTH - 1):
+        with pytest.raises(UpdateFailed):
+            asyncio.run(coord._async_update_data())
+        coord = _rebuilt(monkeypatch, first)
+    first.clock.now += UNDECRYPTABLE_GRACE_SECONDS
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        asyncio.run(coord._async_update_data())
+
+
+def test_a_readable_reply_ends_the_remembered_run(monkeypatch):
+    from tuya_ev_charger import coordinator as module
+    from tuya_ev_charger.const import ConnectionFault
+    from tuya_ev_charger.coordinator import UpdateFailed
+
+    coord = _failing(monkeypatch, fault=ConnectionFault.UNDECRYPTABLE)
+    with pytest.raises(UpdateFailed):
+        asyncio.run(coord._async_update_data())
+    assert "e1" in module._UNDECRYPTABLE_RUNS
+
+    coord._async_note_success()
+
+    assert "e1" not in module._UNDECRYPTABLE_RUNS
+    assert _rebuilt(monkeypatch, coord)._consecutive_failures == 0
+
+
+def test_another_kind_of_failure_does_not_carry_an_old_run_over(monkeypatch):
+    from tuya_ev_charger import coordinator as module
+    from tuya_ev_charger.const import ConnectionFault
+    from tuya_ev_charger.coordinator import UpdateFailed
+
+    coord = _failing(monkeypatch, fault=ConnectionFault.UNDECRYPTABLE)
+    with pytest.raises(UpdateFailed):
+        asyncio.run(coord._async_update_data())
+    coord.client.fault = ConnectionFault.UNREACHABLE
+    coord.client.metrics_results = [None, None]
+    coord._last_fault = None  # the verdict is cached between polls: ask again
+
+    with pytest.raises(UpdateFailed):
+        asyncio.run(coord._async_update_data())
+
+    assert "e1" not in module._UNDECRYPTABLE_RUNS
+
+
 def test_the_client_is_rebuilt_once_before_the_reauth_and_a_good_read_recovers(monkeypatch):
     """#52: a reload cleared the stuck state with the same key, so rebuild the client
     after the grace period and only ask for the key if that does not help."""

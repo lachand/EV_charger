@@ -153,7 +153,12 @@ startup.
 
 **The `local_key` changes** (after re-pairing). When the control port answers but
 payloads no longer decrypt, the key is re-downloaded from the Tuya Cloud and
-persisted — only if you configured cloud credentials.
+persisted — only if you configured cloud credentials. Without them, Home Assistant asks for the
+new key after a few minutes of unreadable replies (a **Reconfigure** banner). That form takes the
+key typed in, or the cloud Access ID and Access Secret to read it for you, and saves them for next
+time; **Reconfigure** accepts them too, so a charger set up without cloud access can get them
+before it needs them. The charger must still be listed in your Tuya IoT project: after removing
+it from the app and adding it back, link your app account to the project again.
 
 Home Assistant DHCP discovery is also declared, so a new lease can update the IP
 immediately when the charger's MAC is known. The same request wakes the integration: a charger

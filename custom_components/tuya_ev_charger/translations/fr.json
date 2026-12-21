@@ -51,14 +51,20 @@
           "device_id": "Device ID",
           "local_key": "Local key",
           "protocol_version": "Version du protocole (par d\u00e9faut : 3.5)",
-          "charger_profile": "Profil de la borne / mapping DP"
+          "charger_profile": "Profil de la borne / mapping DP",
+          "cloud_api_key": "Access ID (clé API, facultatif)",
+          "cloud_api_secret": "Access Secret (facultatif)",
+          "cloud_region": "Région du centre de données"
         }
       },
       "reauth_confirm": {
-        "title": "Ressaisir la local key",
-        "description": "La borne \u00e0 l'adresse {host} r\u00e9pond, mais ses r\u00e9ponses ne peuvent plus \u00eatre d\u00e9chiffr\u00e9es, ce qui arrive apr\u00e8s un nouvel appairage. Saisissez la nouvelle local key. Si la cl\u00e9 n'a pas chang\u00e9, red\u00e9marrez la borne : son module Wi-Fi peut se bloquer et refuser la session tant qu'il n'est pas red\u00e9marr\u00e9.",
+        "title": "Saisir la nouvelle clé locale",
+        "description": "La borne à l'adresse {host} répond, mais ses réponses ne peuvent plus être déchiffrées. C'est ce qui arrive quand elle est réappairée : la clé change. Saisissez la nouvelle clé locale, ou laissez-la vide et renseignez l'Access ID et l'Access Secret du cloud Tuya (iot.tuya.com) pour qu'elle soit lue depuis le cloud. Les accès cloud enregistrés à l'installation sont réutilisés si ces champs restent vides. Si la clé n'a pas changé, coupez l'alimentation de la borne puis rétablissez-la : son module Wi-Fi peut se bloquer et refuser la session tant qu'il n'a pas redémarré.",
         "data": {
-          "local_key": "Local key"
+          "local_key": "Clé locale (vide : lue depuis le cloud)",
+          "cloud_api_key": "Access ID (clé API, facultatif)",
+          "cloud_api_secret": "Access Secret (facultatif)",
+          "cloud_region": "Région du centre de données"
         }
       }
     },
@@ -70,7 +76,10 @@
       "unknown": "Erreur inattendue.",
       "connection_refused": "La borne a refus\u00e9 la connexion. Ces bornes n'acceptent qu'une seule connexion locale \u00e0 la fois : fermez l'appli Smart Life et d\u00e9sactivez toute autre int\u00e9gration Tuya qui la vise, puis r\u00e9essayez.",
       "invalid_credentials": "La borne a r\u00e9pondu mais ses r\u00e9ponses n'ont pas pu \u00eatre d\u00e9chiffr\u00e9es. Cela signifie g\u00e9n\u00e9ralement que la local key ou la version du protocole est fausse (un nouvel appairage change la cl\u00e9) \u2014 mais le m\u00eame message appara\u00eet aussi lors d'un accroc de session passager, par exemple si autre chose occupe bri\u00e8vement l'unique connexion locale de la borne. Si vous \u00eates s\u00fbr que la cl\u00e9 n'a pas chang\u00e9, attendez une minute et r\u00e9essayez avant de r\u00e9-appairer.",
-      "device_id_in_use": "Une autre borne utilise d\u00e9j\u00e0 cet ID d'appareil. Saisissez l'ID de la nouvelle borne, pas celui d'une borne configur\u00e9e ailleurs."
+      "device_id_in_use": "Une autre borne utilise déjà cet ID d'appareil. Saisissez l'ID de la nouvelle borne, pas celui d'une borne configurée ailleurs.",
+      "cloud_incomplete": "Renseignez l'Access ID et l'Access Secret ensemble, ou aucun des deux.",
+      "local_key_required": "Saisissez la nouvelle clé locale, ou renseignez l'Access ID et l'Access Secret du cloud Tuya pour la lire depuis le cloud.",
+      "cloud_key_not_found": "Le cloud Tuya répond mais ne liste pas cette borne. Vérifiez que le compte de votre application Smart Life / Tuya est lié au projet cloud et que la borne a bien été ajoutée à ce compte."
     },
     "abort": {
       "already_configured": "Cette borne est d\u00e9j\u00e0 configur\u00e9e.",

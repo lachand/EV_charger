@@ -51,14 +51,20 @@
           "device_id": "Device ID",
           "local_key": "Lok\u00e1ln\u00ed kl\u00ed\u010d",
           "protocol_version": "Verze protokolu (v\u00fdchoz\u00ed: 3.5)",
-          "charger_profile": "Profil nab\u00edje\u010dky / mapov\u00e1n\u00ed DP"
+          "charger_profile": "Profil nabíječky / mapování DP",
+          "cloud_api_key": "Access ID (klíč API, volitelné)",
+          "cloud_api_secret": "Access Secret (volitelné)",
+          "cloud_region": "Datové centrum (region)"
         }
       },
       "reauth_confirm": {
-        "title": "Zadejte znovu lok\u00e1ln\u00ed kl\u00ed\u010d",
-        "description": "Nab\u00edje\u010dka na adrese {host} odpov\u00edd\u00e1, ale jej\u00ed odpov\u011bdi ji\u017e nelze de\u0161ifrovat, co\u017e se st\u00e1v\u00e1 po nov\u00e9m p\u00e1rov\u00e1n\u00ed. Zadejte nov\u00fd lok\u00e1ln\u00ed kl\u00ed\u010d. Pokud se kl\u00ed\u010d nezm\u011bnil, nab\u00edje\u010dku restartujte (odpojte a znovu p\u0159ipojte nap\u00e1jen\u00ed): jej\u00ed Wi-Fi modul se m\u016f\u017ee zaseknout a odm\u00edtat relaci, dokud se nerestartuje.",
+        "title": "Zadejte nový místní klíč",
+        "description": "Nabíječka na adrese {host} odpovídá, ale její odpovědi již nelze dešifrovat, což se stává po opětovném spárování: klíč se změní. Zadejte nový místní klíč, nebo pole nechte prázdné a vyplňte Access ID a Access Secret cloudu Tuya (iot.tuya.com), aby se klíč načetl z cloudu. Přístup ke cloudu uložený při instalaci se použije, pokud pole zůstanou prázdná. Pokud se klíč nezměnil, nabíječku odpojte od napájení a znovu zapněte: její Wi-Fi modul se může zaseknout.",
         "data": {
-          "local_key": "Lok\u00e1ln\u00ed kl\u00ed\u010d"
+          "local_key": "Místní klíč (prázdné: načte se z cloudu)",
+          "cloud_api_key": "Access ID (klíč API, volitelné)",
+          "cloud_api_secret": "Access Secret (volitelné)",
+          "cloud_region": "Datové centrum (region)"
         }
       }
     },
@@ -70,7 +76,10 @@
       "unknown": "Neo\u010dek\u00e1van\u00e1 chyba.",
       "connection_refused": "Nab\u00edje\u010dka odm\u00edtla p\u0159ipojen\u00ed. Tyto nab\u00edje\u010dky p\u0159ij\u00edmaj\u00ed pouze jedno lok\u00e1ln\u00ed p\u0159ipojen\u00ed najednou \u2014 zav\u0159ete aplikaci Smart Life a deaktivujte jakoukoli jinou Tuya integraci, kter\u00e1 na ni m\u00ed\u0159\u00ed, a zkuste to znovu.",
       "invalid_credentials": "Nab\u00edje\u010dka odpov\u011bd\u011bla, ale jej\u00ed odpov\u011bdi se nepoda\u0159ilo de\u0161ifrovat. To obvykle znamen\u00e1 \u0161patn\u00fd lok\u00e1ln\u00ed kl\u00ed\u010d nebo verzi protokolu (nov\u00e9 p\u00e1rov\u00e1n\u00ed kl\u00ed\u010d oto\u010d\u00ed) \u2014 stejn\u00e1 zpr\u00e1va se v\u0161ak m\u016f\u017ee objevit i p\u0159i p\u0159echodn\u00e9m v\u00fdpadku relace, nap\u0159. kdy\u017e n\u011bco jin\u00e9ho kr\u00e1tce dr\u017e\u00ed jedin\u00e9 lok\u00e1ln\u00ed p\u0159ipojen\u00ed nab\u00edje\u010dky. Pokud jste si jisti, \u017ee se kl\u00ed\u010d nezm\u011bnil, po\u010dkejte minutu a zkuste to znovu p\u0159ed nov\u00fdm p\u00e1rov\u00e1n\u00edm.",
-      "device_id_in_use": "Toto ID za\u0159\u00edzen\u00ed u\u017e pou\u017e\u00edv\u00e1 jin\u00e1 nab\u00edje\u010dka. Zadejte ID nov\u00e9 jednotky, ne ID nab\u00edje\u010dky nastaven\u00e9 jinde."
+      "device_id_in_use": "Toto ID zařízení už používá jiná nabíječka. Zadejte ID nové jednotky, ne ID nabíječky nastavené jinde.",
+      "cloud_incomplete": "Vyplňte Access ID i Access Secret, nebo ani jedno.",
+      "local_key_required": "Zadejte nový místní klíč, nebo vyplňte Access ID a Access Secret cloudu Tuya, aby se klíč načetl z cloudu.",
+      "cloud_key_not_found": "Cloud Tuya odpovídá, ale tuto nabíječku neuvádí. Zkontrolujte, že účet aplikace Smart Life / Tuya je propojen s cloudovým projektem a že byla nabíječka přidána do tohoto účtu."
     },
     "abort": {
       "already_configured": "Tato nab\u00edje\u010dka je ji\u017e nakonfigurov\u00e1na.",

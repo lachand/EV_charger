@@ -364,6 +364,15 @@ def _install_stubs() -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def _forget_undecryptable_runs():
+    """The coordinator remembers a failing run across rebuilds; tests must not share it."""
+    yield
+    module = sys.modules.get("tuya_ev_charger.coordinator")
+    if module is not None:
+        module._UNDECRYPTABLE_RUNS.clear()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _stub_homeassistant() -> None:
     _install_stubs()
