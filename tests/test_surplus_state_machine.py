@@ -67,15 +67,24 @@ class _Coordinator:
 
 
 def _metrics(
-    *, charging=False, current_target=None, total_power_kw=0.0, max_current=32, phases=None
+    *,
+    charging=False,
+    current_target=None,
+    total_power_kw=0.0,
+    max_current=32,
+    phases=None,
+    plugged=True,
 ):
-    """Only the EVMetrics fields the evaluation path reads."""
+    """Only the EVMetrics fields the evaluation path reads.
+
+    Not charging means a car plugged in that does not draw; `plugged=False` is
+    the empty socket, where no start is sent."""
     phases = phases or {}
     l1 = phases.get("L1")
     return types.SimpleNamespace(
         do_charge=charging,
-        status="charging" if charging else "idle",
-        work_state_debug="WORKING" if charging else "IDLE",
+        status="charging" if charging else ("plugged_in" if plugged else "idle"),
+        work_state_debug="WORKING" if charging else ("IDLEINS" if plugged else "IDLE"),
         current_target=current_target,
         total_power=total_power_kw,
         power_l1=total_power_kw,
@@ -757,6 +766,7 @@ def test_cap_only_sends_no_start_until_vehicle_is_connected(monkeypatch):
             "max_house_power_w": 5500,
         },
         sensors={"sensor.grid": 500},
+        metrics=_metrics(plugged=False),
     )
 
     assert h.tick() == "cap_only_waiting_for_vehicle"
@@ -1572,7 +1582,7 @@ def test_cap_only_fast_start_parks_once_and_starts_at_measured_headroom(
             "max_house_power_w": 5500,
         },
         sensors={"sensor.grid": grid_power},
-        metrics=_metrics(current_target=16, max_current=16),
+        metrics=_metrics(current_target=16, max_current=16, plugged=False),
     )
     assert h.tick() == "cap_only_waiting_for_vehicle"
     assert h.writes == [("current", 6)]
@@ -1614,7 +1624,7 @@ def test_cap_only_fast_start_can_restart_after_a_full_protection_stop(monkeypatc
             "max_house_power_w": 5500,
         },
         sensors={"sensor.grid": 500},
-        metrics=_metrics(current_target=6, max_current=16),
+        metrics=_metrics(current_target=6, max_current=16, plugged=False),
     )
     h.coordinator.data.status = "plugged_in"
     h.coordinator.data.work_state_debug = "IDLEINS"
@@ -1637,7 +1647,7 @@ def test_cap_only_fast_start_can_restart_after_a_full_protection_stop(monkeypatc
     assert h.tick(seconds=1) == "cap_only_start"
     assert h.writes[-2:] == [("current", 6), ("enabled", True)]
 
-    h.coordinator.data = _metrics(current_target=6, max_current=16)
+    h.coordinator.data = _metrics(current_target=6, max_current=16, plugged=False)
     h.hass.set("sensor.grid", 500)
     assert h.tick(seconds=10) == "cap_only_waiting_for_vehicle"
     h.coordinator.data.status = "plugged_in"

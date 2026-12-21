@@ -145,6 +145,8 @@ class DecisionReason(StrEnum):
     # The charger took the start command but the car never began to draw, and
     # the command is no longer re-sent (each write makes the charger beep).
     VEHICLE_NOT_RESPONDING = "vehicle_not_responding"
+    # A start was wanted with no car plugged in; it is sent once one is.
+    WAITING_FOR_VEHICLE = "waiting_for_vehicle"
 
 
 @dataclass(slots=True)

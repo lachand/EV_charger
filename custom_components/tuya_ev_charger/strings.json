@@ -307,7 +307,8 @@
           "tariff_off_peak": "Charging during off-peak hours",
           "tariff_unrestricted": "No tariff restriction",
           "tariff_waiting_for_off_peak": "Waiting for off-peak hours",
-          "vehicle_not_responding": "The car did not answer the start command; no longer re-sent"
+          "vehicle_not_responding": "The car did not answer the start command; no longer re-sent",
+          "waiting_for_vehicle": "Waiting for a vehicle to be plugged in"
         }
       },
       "surplus_raw_w": {

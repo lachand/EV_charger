@@ -744,6 +744,8 @@ class SolarSurplusController:
     async def _async_start_charge(
         self, verdict: Verdict, data: EVMetrics | None, now: float
     ) -> DecisionReason:
+        if _no_vehicle(data):
+            return DecisionReason.WAITING_FOR_VEHICLE
         target = verdict.target_current
         if (
             target is not None
@@ -798,6 +800,8 @@ class SolarSurplusController:
             reason = DecisionReason.FORCE_CHARGE_ADJUST_CURRENT
 
         if data is not None and not is_charging(data):
+            if _no_vehicle(data):
+                return DecisionReason.WAITING_FOR_VEHICLE
             if self._start_unanswered(now):
                 return DecisionReason.VEHICLE_NOT_RESPONDING
             if not await self._client.async_set_charge_enabled(True):
@@ -1119,3 +1123,15 @@ def _current_supported_by_surplus(
     return current_supported_by(
         effective_surplus_w, available_currents, line_voltage=line_voltage, phases=phases
     )
+
+
+def _no_vehicle(data: EVMetrics | None) -> bool:
+    """The charger reports no car: a start written now is wasted, and worse.
+
+    A qccdz charger keeps DP 35 at "charge" when it is written with no car, then
+    ignores it once the car is plugged in. `is_charging` reads DP 35, so the stale
+    order passes for a running charge and the start is never sent again: an
+    off-peak window or a forced charge begun before the car arrives never starts.
+    Only an explicit "idle" counts; a sleeping or silent charger may hold a car.
+    """
+    return data is not None and data.status == "idle"
