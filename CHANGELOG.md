@@ -9,6 +9,9 @@ published normally** and HACS offers them without enabling beta versions.
 
 ## Unreleased
 
+- The documentation said Home Assistant retries a charger that is switched off every 80 s at most.
+  On recent versions the delay grows to 10 minutes (measured on 2026.12), so the `reconnect` action
+  and the DHCP wake-up matter more than that figure suggested (#143).
 - A charger whose `local_key` was rotated by a re-pairing now asks for the new key. While the
   integration was still retrying its setup, every retry started the failure count over, so the
   "Reconfigure" request never came and the charger stayed in "retrying" for good. The count now
@@ -130,7 +133,7 @@ Pre-release: HACS offers it only with beta versions enabled.
   the temperature to 0 for one poll. A read that lacks the state data point right after one
   that had it is now completed from the last complete read, for at most three polls in a row.
 - **A charger that powers up is connected at once (#143).** A charger that is switched off
-  when idle left its entry waiting for Home Assistant's next retry, up to 80 s later.
+  when idle left its entry waiting for Home Assistant's next retry, which can be minutes away.
   Its DHCP request, the first sign of life, now reloads a waiting entry, or
   refreshes a loaded one whose charger stopped answering. No automation needed; it works for a
   charger whose MAC the integration has learned.

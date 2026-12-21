@@ -163,7 +163,7 @@ it from the app and adding it back, link your app account to the project again.
 Home Assistant DHCP discovery is also declared, so a new lease can update the IP
 immediately when the charger's MAC is known. The same request wakes the integration: a charger
 that is switched off when idle is connected as soon as it powers up, instead of at the next
-retry Home Assistant schedules (at most 80 s later), with no automation needed.
+retry Home Assistant schedules (which grows up to 10 minutes on recent versions), with no automation needed.
 
 When the charger is on another network from Home Assistant (a VLAN), its DHCP request never
 arrives. Call [`reconnect`](#reconnect) from an automation instead, for example when a power
@@ -861,7 +861,8 @@ forecast average.
 ### `reconnect`
 
 Connects to the charger now instead of at the next retry. A charger that is switched off when idle
-leaves its entry waiting, and Home Assistant retries at most every 80 s; this skips the wait.
+leaves its entry waiting, and Home Assistant spaces its retries further apart after each failure, up to
+10 minutes on recent versions; this skips the wait.
 
 ```yaml
 action: tuya_ev_charger.reconnect

@@ -1,9 +1,10 @@
 """Connect to a charger now instead of waiting for the next scheduled attempt (#143).
 
 A charger that is switched off when idle leaves its entry waiting for a retry:
-Home Assistant spaces them 5, 10, 20, 40 and then 80 seconds apart, so the wait
-after the charger powers up is at most about 80 s. Something that knows the charger
-just came to life (its DHCP request, or an automation watching its power line) can
+Home Assistant spaces them further apart after each failure: 5, 10, 20, 40 seconds
+and on, up to 10 minutes on recent versions (measured on 2026.12; older ones stopped
+at 80 s). The wait after the charger powers up can therefore be minutes. Something
+that knows the charger just came to life (its DHCP request, or an automation watching its power line) can
 skip that wait. Both paths use :func:`async_wake_charger`.
 """
 

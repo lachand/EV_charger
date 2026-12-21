@@ -608,7 +608,7 @@ class TuyaEVChargerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """A known charger just asked for an address: it is powering up, connect now (#143).
 
         A charger that is switched off when idle leaves its entry waiting for a retry
-        (Home Assistant spaces them up to 80 s apart) or its coordinator failing. Its
+        (Home Assistant spaces them further apart after each failure, up to 10 minutes) or its coordinator failing. Its
         DHCP request is the first sign of life, so use it instead of waiting for the
         next scheduled attempt or reloading from an automation.
         """
