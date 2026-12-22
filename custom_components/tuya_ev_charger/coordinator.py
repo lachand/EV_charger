@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -585,16 +585,43 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         # restored meter is the only trace of a session cut by a restart (#106).
         resumed_mid_session = not self._session_log_primed and self.session_meter.energy_kwh > 0
         await self._async_track_vehicle_energy(metrics)
+        closing_meter = self._meter_about_to_reset(metrics)
         self._async_meter_session(metrics)
         self._async_record_curve_sample(metrics)
-        await self._async_log_completed_session(metrics, resumed_mid_session=resumed_mid_session)
+        await self._async_log_completed_session(
+            metrics, resumed_mid_session=resumed_mid_session, closing_meter=closing_meter
+        )
         if self.vehicle_curves is not None:
             # Rate-limited inside; a charge samples every few seconds but the store
             # is written at most every few minutes.
             await self.vehicle_curves.async_flush(self.hass.loop.time())
 
+    def _meter_about_to_reset(self, metrics: EVMetrics) -> SessionMeter | None:
+        """A copy of the session meter, when this poll's counter will clear it.
+
+        Some chargers (depow_v2) drop the live session counter to 0 in the very poll
+        that publishes the finished session in DP 105. Metering that poll clears the
+        meter, and the session would then be logged as unseen: split by the fixed
+        windows and priced at the end-of-session rate (#160). The copy still holds
+        what was sampled while the charge ran.
+        """
+        meter = self.session_meter
+        counter = metrics.session_energy_kwh
+        if (
+            counter is None
+            or meter.counter_kwh is None
+            or counter >= meter.counter_kwh
+            or meter.energy_kwh <= 0
+        ):
+            return None
+        return replace(meter)
+
     async def _async_log_completed_session(
-        self, metrics: EVMetrics, *, resumed_mid_session: bool = False
+        self,
+        metrics: EVMetrics,
+        *,
+        resumed_mid_session: bool = False,
+        closing_meter: SessionMeter | None = None,
     ) -> None:
         """Append DP 105 to the session log when it describes a new session.
 
@@ -602,6 +629,8 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
         the history decides for itself whether this is one it has already seen.
         ``resumed_mid_session`` says the restored session meter held energy: a
         session was running, unlogged, when Home Assistant stopped.
+        ``closing_meter`` is the meter as it was before this poll cleared it, when
+        the same poll both ended the session and reset the counter.
         """
         history = self.session_history
         if history is None:
@@ -634,7 +663,9 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
                 or not history.is_new_session(duration_s, energy_kwh)
             ):
                 return
-            record = self._build_session_record(metrics, duration_s, energy_kwh)
+            record = self._build_session_record(
+                metrics, duration_s, energy_kwh, closing_meter=closing_meter
+            )
             await history.async_record(record)
             self._async_fire_session_ended(record)
             self._async_check_session_anomalies()
@@ -690,10 +721,17 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             LOGGER.debug("Session anomaly check failed: %s", err)
 
     def _build_session_record(
-        self, metrics: EVMetrics, duration_s: int, energy_kwh: float
+        self,
+        metrics: EVMetrics,
+        duration_s: int,
+        energy_kwh: float,
+        *,
+        closing_meter: SessionMeter | None = None,
     ) -> SessionRecord:
         ended_at = dt_util.now()
-        meter = self.session_meter
+        # The live meter was already cleared (and may have started the next
+        # session) when the poll that ended this one reset the counter.
+        meter = closing_meter if closing_meter is not None else self.session_meter
         if meter.energy_kwh <= 0:
             # A session the meter never saw (Home Assistant down throughout, or
             # the first one after installing): reconstruct it as before.
@@ -717,7 +755,8 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             vehicle=tracker.active_vehicle if tracker is not None else None,
             estimated=meter.estimated,
         )
-        meter.clear()
+        if closing_meter is None:
+            meter.clear()
         self._async_save_session_meter()
         return record
 

@@ -7,6 +7,15 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- **A finished session is logged with the price it was metered at, also when the charger resets
+  its counter in the same poll (#160).** On a depow_v2 the live session counter drops to 0 in the
+  poll that publishes the finished session. The meter was cleared first, so the session was logged
+  as `estimated`: split by the fixed off-peak windows and priced at the rate in force at the end of
+  the session, instead of what each kWh cost when it was drawn. The meter is now read before that
+  poll clears it.
+
 ## 2.29.1-beta2
 
 Pre-release: HACS offers it only with beta versions enabled. No entity is added, removed or
