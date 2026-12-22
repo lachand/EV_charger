@@ -7,8 +7,18 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
-## Unreleased
+## 2.29.1-beta3
 
+Pre-release: HACS offers it only with beta versions enabled. No entity is added, removed or
+renamed.
+
+- **No start is written while the charger reports no car (#159, thanks to BTexier).** On a qccdz_v1
+  (Depow 3.7 kW) a start written with the socket empty was kept by the charger, which then ignored it
+  once the car was plugged in. The integration read that stale order as a running charge and never
+  sent the start again: an off-peak window or a forced charge that began before the car arrived
+  never started. The start is now held while the charger reports `idle` (no car) and goes out on the
+  first cycle after the car is plugged in. A sleeping charger, or one without a status, is not held.
+  The decision reason is `waiting_for_vehicle`.
 - **A finished session is logged with the price it was metered at, also when the charger resets
   its counter in the same poll (#160).** On a depow_v2 the live session counter drops to 0 in the
   poll that publishes the finished session. The meter was cleared first, so the session was logged
