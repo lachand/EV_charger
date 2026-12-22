@@ -65,8 +65,9 @@ def _controller(client=None, options=None):
     return controller
 
 
-def _data(*, charging=False, current_target=10, power_kw=0.0, voltage=230.0):
+def _data(*, charging=False, current_target=10, power_kw=0.0, voltage=230.0, status=None):
     return types.SimpleNamespace(
+        status=status,
         work_state_debug="WORKING" if charging else "IDLE",
         do_charge=charging,
         current_target=current_target,
@@ -319,6 +320,47 @@ def test_a_forced_charge_starts_an_idle_charger():
     assert reason == DecisionReason.FORCE_CHARGE_START
     assert client.calls == [("enabled", True)]
     assert c._session_active is True
+
+
+def test_no_start_is_written_while_the_charger_reports_no_car():
+    """A qccdz charger keeps a start written with no car and ignores it once the
+    car arrives, while `is_charging` reads it as a running charge: the start is
+    never sent again (seen at 22:00 off-peak and on a forced charge)."""
+    from tuya_ev_charger.charge_gates import DecisionReason, GateAction
+
+    client = _Client()
+    c = _controller(client)
+
+    forced = _run(
+        c._async_force_charge_verdict(_verdict(target_current=16), _data(status="idle"), 1.0)
+    )
+    off_peak = _run(
+        c._async_start_charge(
+            _verdict(action=GateAction.START_CHARGE, target_current=16),
+            _data(status="idle"),
+            1.0,
+        )
+    )
+
+    assert forced == off_peak == DecisionReason.WAITING_FOR_VEHICLE
+    assert ("enabled", True) not in client.calls
+    assert c._session_active is False
+
+
+def test_the_start_goes_out_once_the_car_is_plugged_in():
+    from tuya_ev_charger.charge_gates import DecisionReason
+
+    client = _Client()
+    c = _controller(client)
+
+    reason = _run(
+        c._async_force_charge_verdict(
+            _verdict(target_current=None), _data(status="plugged_in"), 1.0
+        )
+    )
+
+    assert reason == DecisionReason.FORCE_CHARGE_START
+    assert client.calls == [("enabled", True)]
 
 
 def test_a_forced_charge_already_running_adjusts_then_holds():

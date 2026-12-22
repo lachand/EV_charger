@@ -307,7 +307,8 @@
           "tariff_off_peak": "Charge en heures creuses",
           "tariff_unrestricted": "Aucune restriction tarifaire",
           "tariff_waiting_for_off_peak": "Attente des heures creuses",
-          "vehicle_not_responding": "Le vehicule ne repond pas a la demande de charge ; plus de relance"
+          "vehicle_not_responding": "Le vehicule ne repond pas a la demande de charge ; plus de relance",
+          "waiting_for_vehicle": "En attente du branchement d\u2019un v\u00e9hicule"
         }
       },
       "surplus_raw_w": {
