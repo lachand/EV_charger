@@ -986,6 +986,116 @@ def test_logging_a_session_clears_the_meter_for_the_next(monkeypatch):
     assert coord.session_meter.cost == 0.0
 
 
+def _poll_and_log(coord, metrics):
+    """One whole poll as the coordinator runs it: metering first, then the session log."""
+    coord._async_note_readings = lambda _m: None
+    coord._async_check_profile_match = lambda _m: None
+    coord._async_record_curve_sample = lambda _m: None
+
+    async def _no_vehicle(_m):
+        return None
+
+    coord._async_track_vehicle_energy = _no_vehicle
+    coord.solar_surplus_controller = _reader(
+        resolve_off_peak_now=metrics.off_peak, read_price_now=metrics.price
+    )
+    asyncio.run(coord._async_on_metrics(metrics))
+
+
+def _metered(counter_kwh, *, off_peak, price, status="charging", **overrides):
+    return _metrics(
+        status=status,
+        total_power=2.2 if status == "charging" else 0.0,
+        session_energy_kwh=counter_kwh,
+        off_peak=off_peak,
+        price=price,
+        **overrides,
+    )
+
+
+def test_a_session_that_resets_the_counter_in_its_last_poll_keeps_its_metered_price(monkeypatch):
+    """#160: depow_v2 drops the live counter to 0 in the poll that publishes DP 105.
+
+    The night is metered tariff by tariff (off-peak until 07:40, peak after); the
+    poll that ends it must log that, not a reconstruction at the end-of-session rate.
+    """
+    coord = _coordinator(monkeypatch, options=TEMPO)
+    coord.session_history = _History()
+    coord._session_log_primed = True
+    _poll_and_log(coord, _metered(0.0, off_peak=True, price=0.1589))
+    _poll_and_log(coord, _metered(16.65, off_peak=True, price=0.1589))
+    _poll_and_log(coord, _metered(17.60, off_peak=False, price=0.2142))
+
+    _poll_and_log(
+        coord,
+        _metered(
+            0.0,
+            off_peak=False,
+            price=0.2142,
+            status="idle",
+            last_session_duration_s=22000,
+            last_session_energy_kwh=17.60,
+        ),
+    )
+
+    (record,) = coord.session_history.recorded
+    assert record.estimated is False
+    assert (record.off_peak_kwh, record.peak_kwh) == pytest.approx((16.65, 0.95))
+    assert record.cost == pytest.approx(16.65 * 0.1589 + 0.95 * 0.2142, abs=0.0001)
+    # The next session starts from a clean meter.
+    assert coord.session_meter.energy_kwh == 0.0
+    assert coord.session_meter.cost == 0.0
+
+
+def test_the_reset_poll_does_not_leak_the_old_session_into_the_next(monkeypatch):
+    """The counter restarts above zero in the same poll: that energy belongs to the
+    next session, not to the one being logged."""
+    coord = _coordinator(monkeypatch, options={"peak_price": 0.2})
+    coord.session_history = _History()
+    coord._session_log_primed = True
+    _poll_and_log(coord, _metered(0.0, off_peak=None, price=None))
+    _poll_and_log(coord, _metered(6.0, off_peak=None, price=None))
+
+    _poll_and_log(
+        coord,
+        _metered(
+            0.4,
+            off_peak=None,
+            price=None,
+            last_session_duration_s=3600,
+            last_session_energy_kwh=6.0,
+        ),
+    )
+
+    (record,) = coord.session_history.recorded
+    assert record.energy_kwh == 6.0
+    assert record.peak_kwh == pytest.approx(6.0)
+    assert coord.session_meter.energy_kwh == pytest.approx(0.4)
+
+
+def test_a_counter_that_drops_without_a_new_session_is_not_logged(monkeypatch):
+    coord = _coordinator(monkeypatch, options={"peak_price": 0.2})
+    coord.session_history = _History(new=False)
+    coord._session_log_primed = True
+    _poll_and_log(coord, _metered(0.0, off_peak=None, price=None))
+    _poll_and_log(coord, _metered(3.0, off_peak=None, price=None))
+
+    _poll_and_log(
+        coord,
+        _metered(
+            0.0,
+            off_peak=None,
+            price=None,
+            status="idle",
+            last_session_duration_s=3600,
+            last_session_energy_kwh=3.0,
+        ),
+    )
+
+    assert coord.session_history.recorded == []
+    assert coord.session_meter.energy_kwh == 0.0
+
+
 def test_solar_and_battery_are_priced_at_the_self_consumption_price(monkeypatch):
     coord = _coordinator(
         monkeypatch,
@@ -1521,7 +1631,7 @@ def test_the_meter_holding_energy_at_the_first_poll_marks_the_run_as_resumed(mon
     coord.session_meter.solar_kwh = 3.0
     seen = []
 
-    async def _log(metrics, *, resumed_mid_session=False):
+    async def _log(metrics, *, resumed_mid_session=False, closing_meter=None):
         seen.append(resumed_mid_session)
 
     async def _noop(metrics):
@@ -1540,7 +1650,7 @@ def test_an_empty_meter_does_not_mark_the_run_as_resumed(monkeypatch):
     coord = _coordinator(monkeypatch)
     seen = []
 
-    async def _log(metrics, *, resumed_mid_session=False):
+    async def _log(metrics, *, resumed_mid_session=False, closing_meter=None):
         seen.append(resumed_mid_session)
 
     async def _noop(metrics):
