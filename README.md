@@ -169,8 +169,9 @@ A charger that is off when Home Assistant starts (or when the integration is set
 holds the entry back: the entry loads with its entities unavailable, and the integration asks the
 charger again on its own, every 30 s at first, then every minute and every two minutes if it stays
 silent (the `connection_health` sensor keeps saying why). Home Assistant's own retry, which waits up
-to 10 minutes, is not involved any more. A charger whose key was rejected is still reported at once,
-with the request for the new key.
+to 10 minutes, is not involved any more. The setup waits at most 5 seconds for the charger's first
+answer, so a charger that is off does not hold up Home Assistant's startup either. A charger whose
+key was rejected is still reported at once, with the request for the new key.
 
 When the charger is on another network from Home Assistant (a VLAN), its DHCP request never
 arrives. Call [`reconnect`](#reconnect) from an automation instead, for example when a power

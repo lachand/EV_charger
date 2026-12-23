@@ -7,6 +7,15 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## Unreleased
+
+- **A charger that is off no longer delays Home Assistant's startup (#163).** The setup waited for
+  the charger's first answer, and a charger that is off costs a failed read, a network scan and a
+  second read: 18 s on one report. The setup now waits at most 5 s, then goes on with the entities
+  unavailable while the recovery finishes behind it. A host or key found meanwhile is saved when it
+  does, which reloads the entry once. A refused key is still reported at once when the answer comes
+  in time, and by the coordinator otherwise.
+
 ## 2.29.1-beta3
 
 Pre-release: HACS offers it only with beta versions enabled. No entity is added, removed or
