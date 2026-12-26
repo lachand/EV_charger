@@ -153,6 +153,9 @@ class SolarSurplusSettings:
     charge_in_off_peak: bool
     hold_from_battery: bool
     stop_resending_unanswered_start: bool
+    # True while the option was never set (#165): a charger that does not report
+    # whether it is charging (DP 140) then gets the guard by default.
+    stop_resending_unanswered_start_unset: bool
     forecast_sensor_entity_id: str
     external_charge_allowed_sensor_entity_id: str
     external_charge_allowed_sensor_inverted: bool
@@ -374,6 +377,7 @@ def settings_from_entry(entry: ConfigEntry) -> SolarSurplusSettings:
             CONF_STOP_RESENDING_UNANSWERED_START,
             DEFAULT_STOP_RESENDING_UNANSWERED_START,
         ),
+        stop_resending_unanswered_start_unset=CONF_STOP_RESENDING_UNANSWERED_START not in options,
         forecast_sensor_entity_id=_option_str(
             options,
             CONF_SURPLUS_FORECAST_SENSOR_ENTITY_ID,

@@ -89,6 +89,17 @@ You can also get the `local_key` with the [Tuya Local Key add-on](https://github
 
 ---
 
+## Upgrading from 2.29.0
+
+**A charger that does not report DP 140 (the *do charge* switch) no longer gets its start command
+re-sent every cycle** (#165). Such a charger shows a charge only once the car draws current, so while
+a car was plugged in and idle the start was written again every cycle, and the charger beeped each
+time (about every 8 s on a `depow_v2` 7.4 kW). The start now stops after 90 s and the decision reason
+reads `vehicle_not_responding`; see [The car does not resume after a pause](#the-car-does-not-resume-after-a-pause).
+Chargers that report DP 140 are unchanged. To go back to the old behaviour, untick *Stop re-sending
+the start command to a car that does not answer* in *Charger and polling* and save: a value you
+have saved is never overridden.
+
 ## Upgrading from 2.28.0
 
 2.29.0 added support for new chargers and a few entities, and changed some readings. Nothing
@@ -130,9 +141,9 @@ checked)
 - `tinytuya` is now required at 1.21.1 or newer.
 
 **Off by default (nothing changes unless you turn them on):** *Believe the energy counter over a
-charger that says it is not charging*, *Stop re-sending the start command to a car that does not
-answer*, *Hold the charging current from the battery*, *Start charging at the highest available
-current*.
+charger that says it is not charging*, *Hold the charging current from the battery*, *Start
+charging at the highest available current*. *Stop re-sending the start command to a car that does
+not answer* is off too, except on a charger that does not report DP 140 (see *Upgrading from 2.29.0*, above).
 
 If a charger shows `unknown` entities after the update, use the `profile_assistant` action
 (Developer tools → Actions) and attach the diagnostics to a [new issue](https://github.com/lachand/EV_charger/issues).
@@ -763,7 +774,7 @@ charging, instead of holding the last value.
 | `scan_interval` | Polling interval, seconds |
 | `charger_profile` / `charger_profile_json` | DP mapping (`depow_v2`, `generic_v1`, `qccdz_v1`, `feyree_v1`, `afyeev_v1`, or `custom_json`); the custom JSON overrides, validated on save. A wrong profile raises a repair notice that offers the matching one |
 | `continuous_current` | 1 A steps (default **on**) |
-| `stop_resending_unanswered_start` | Experimental, off by default (#105): stop re-sending the start command after 90 s to a car that does not answer; the decision reason reads `vehicle_not_responding` |
+| `stop_resending_unanswered_start` | Stop re-sending the start command after 90 s to a car that does not answer (#105); the decision reason reads `vehicle_not_responding`. **On by default for a charger that does not report DP 140** (#165), off for the others; a value you set always wins |
 | `charging_evidence_from_energy` | Experimental, off by default (#107): on `depow_v2` / `generic_v1`, treat a charger that reports "not charging" as charging while its session energy keeps rising (seen after a reboot). A charge that ends in the same state can read as charging for up to 10 minutes. Needs a reload |
 | `estimate_power_from_setpoint` | Experimental, off by default (#139): on `afyeev_v1` chargers that report no power while the car charges (the Andalung), show the current setpoint times 230 V while charging instead of 0 (times the number of phases of *Installation phases*). The power sensors get an `estimated` attribute. It is an upper bound, not a measurement: a car may draw less than it is offered. A power the charger does report is never replaced |
 | `max_charge_current_a` / `min_charge_current_a` | Your circuit's rating; `0` uses the charger's. On the `qccdz_v1` and `afyeev_v1` profiles the charger reports no limit of its own, so `0` means 16 A and a higher value (up to 32) raises it for a 32 A unit |
@@ -1135,10 +1146,16 @@ e-208 / e-2008, Opel Corsa-e). The charger shows the car plugged in, not chargin
 charger that does not report DP 140, the integration used to re-send the start
 every cycle, and the charger beeped on every attempt.
 
-This behaviour is **experimental and off by default** (option *Stop re-sending the
-start command to a car that does not answer*, under *Charger and polling*; it has
-not been validated on hardware yet). With it on, the start is re-sent for 90 s at
-most. After that,
+> [!IMPORTANT]
+> The option *Stop re-sending the start command to a car that does not answer*, under
+> *Charger and polling*, is **on by default on a charger that does not report DP 140**
+> (since 2.29.1, #165): that is the charger that beeps on every attempt. On a charger that
+> reports DP 140 it stays **off** until you tick it. A value you have saved always wins, so
+> **unticking it brings back the previous behaviour**: the start is re-sent every cycle. Not
+> sure whether yours reports DP 140? Turn on the debug log: it says *DP 140 is not reported by
+> this charger* when it does not.
+
+With it on, the start is re-sent for 90 s at most. After that,
 `sensor.surplus_last_decision_reason` reads **`vehicle_not_responding`** and the
 command is left alone: the charger stays authorised, so a car that wakes up on
 its own (unlocked, say) starts charging without help. A new 90 s series starts
