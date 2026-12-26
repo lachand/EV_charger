@@ -22,8 +22,10 @@ from homeassistant.util import dt as dt_util
 
 from .charge_gates import battery_hysteresis
 from .charge_planner import is_within_windows, parse_windows
+from .charger_metrics import EVMetrics
 from .option_values import coerce_optional_bool
 from .preemption import parse_reservations
+from .surplus_metrics import commanded_power_w, ev_power_w, is_charging
 from .surplus_settings import SolarSurplusSettings
 
 LOGGER = logging.getLogger(__name__)
@@ -34,9 +36,12 @@ class SurplusReader:
         self,
         hass: HomeAssistant,
         get_settings: Callable[[], SolarSurplusSettings],
+        readings_unchanged_for_s: Callable[[], float | None] | None = None,
     ) -> None:
         self._hass = hass
         self._get_settings = get_settings
+        # Seconds since the charger's readings last moved, from the coordinator.
+        self._readings_unchanged_for_s = readings_unchanged_for_s
         # The battery gate's memory between readings (see `is_battery_ready`).
         self._battery_soc_hysteresis_enabled: bool | None = None
 
@@ -207,6 +212,48 @@ class SurplusReader:
         if value is None:
             return False
         return (not value) if self._settings.critical_peak_sensor_inverted else value
+
+    def _line_sensor_power_w(self) -> float | None:
+        """The charger's line sensor in watts, None when none is set or it does not answer."""
+        entity_id = self._settings.ev_power_sensor_entity_id
+        measured_w = self.read_sensor_power_w(entity_id) if entity_id else None
+        return None if measured_w is None else max(0.0, measured_w)
+
+    def ev_power_w(self, data: EVMetrics) -> float:
+        """The car's measured draw in watts: the line sensor when it answers, else the charger's.
+
+        The sensor on the charger's own line is a real measurement and replaces the
+        charger's figure, which some modules serve from a ~10-minute cache (#35, #118).
+        One that does not answer falls through to the charger's reading, it never
+        reads as zero. The protection caps use this, never the estimate below: an
+        over-stated car draw would under-state the house and loosen a safety limit.
+        """
+        measured_w = self._line_sensor_power_w()
+        return ev_power_w(data) if measured_w is None else measured_w
+
+    def ev_power_for_surplus_w(self, data: EVMetrics) -> float:
+        """The car's draw for the surplus: the measured one, or the setpoint's when frozen.
+
+        The option's estimate is an upper bound -- a car draws at most what it is
+        offered -- and applies only while the charger's readings have not moved for
+        the chosen time during a charge. The line sensor, when it answers, wins.
+        """
+        measured_w = self._line_sensor_power_w()
+        if measured_w is not None:
+            return measured_w
+        if self.readings_are_frozen(data):
+            commanded_w = commanded_power_w(data, self._settings.installation_phases)
+            if commanded_w > 0:
+                return commanded_w
+        return ev_power_w(data)
+
+    def readings_are_frozen(self, data: EVMetrics) -> bool:
+        """True when the option is on and a charge shows no new reading for its delay."""
+        after_s = self._settings.stale_readings_use_setpoint_s
+        if after_s <= 0 or self._readings_unchanged_for_s is None or not is_charging(data):
+            return False
+        unchanged_s = self._readings_unchanged_for_s()
+        return unchanged_s is not None and unchanged_s >= after_s
 
     def read_sensor_power_w(self, entity_id: str) -> float | None:
         if not entity_id:

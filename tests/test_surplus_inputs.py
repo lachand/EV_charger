@@ -599,3 +599,188 @@ def test_the_battery_gate_memory_belongs_to_the_reader():
     c._inputs.is_battery_ready()
 
     assert c._inputs._battery_soc_hysteresis_enabled is True
+
+
+# --- the car's power: the charger's line sensor, frozen readings, the charger itself ----
+
+
+def _car(*, charging=True, current_target=16, total_power=0.0, voltage=230.0):
+    return types.SimpleNamespace(
+        do_charge=charging,
+        work_state_debug="WORKING" if charging else "IDLE",
+        current_target=current_target,
+        total_power=total_power,
+        voltage_l1=voltage,
+    )
+
+
+def _power_reader(options=None, sensors=None, unchanged_for_s=None):
+    from tuya_ev_charger.surplus_reader import SurplusReader
+    from tuya_ev_charger.surplus_settings import settings_from_entry
+
+    hass = _Hass({k: v if isinstance(v, _State) else _State(v) for k, v in (sensors or {}).items()})
+    settings = settings_from_entry(types.SimpleNamespace(options=options or {}))
+    return SurplusReader(hass, lambda: settings, lambda: unchanged_for_s)
+
+
+def test_the_charger_reading_is_used_when_nothing_else_is_set():
+    reader = _power_reader(unchanged_for_s=9999)
+
+    assert reader.ev_power_w(_car(total_power=3.2)) == 3200.0
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "expected"), [("2300", "W", 2300.0), ("2.3", "kW", 2300.0)]
+)
+def test_the_line_sensor_replaces_the_charger_reading(value, unit, expected):
+    reader = _power_reader(
+        {"ev_power_sensor_entity_id": "sensor.line"}, {"sensor.line": _State(value, unit)}
+    )
+
+    assert reader.ev_power_w(_car(total_power=0.0)) == expected
+
+
+def test_an_unavailable_line_sensor_falls_back_instead_of_reading_zero():
+    reader = _power_reader(
+        {"ev_power_sensor_entity_id": "sensor.line"}, {"sensor.line": _State("unavailable")}
+    )
+
+    assert reader.ev_power_w(_car(total_power=3.2)) == 3200.0
+
+
+def test_a_line_sensor_reading_below_zero_counts_as_zero():
+    reader = _power_reader(
+        {"ev_power_sensor_entity_id": "sensor.line"}, {"sensor.line": _State("-4", "W")}
+    )
+
+    assert reader.ev_power_w(_car(total_power=3.2)) == 0.0
+
+
+def test_the_line_sensor_wins_over_the_frozen_estimate():
+    reader = _power_reader(
+        {"ev_power_sensor_entity_id": "sensor.line", "stale_readings_use_setpoint_s": 180},
+        {"sensor.line": _State("1800", "W")},
+        unchanged_for_s=900,
+    )
+
+    assert reader.ev_power_for_surplus_w(_car(total_power=0.0)) == 1800.0
+
+
+def test_frozen_readings_are_replaced_by_the_setpoint_power_once_the_delay_has_passed():
+    options = {"stale_readings_use_setpoint_s": 180}
+    car = _car(total_power=0.4, current_target=16, voltage=230.0)
+
+    assert _power_reader(options, unchanged_for_s=179).ev_power_for_surplus_w(car) == 400.0
+    assert _power_reader(options, unchanged_for_s=180).ev_power_for_surplus_w(car) == 16 * 230.0
+
+
+def test_the_protection_caps_never_use_the_estimate():
+    """An over-stated car draw would under-state the house and loosen a safety limit."""
+    reader = _power_reader({"stale_readings_use_setpoint_s": 180}, unchanged_for_s=99999)
+    car = _car(total_power=0.4, current_target=16)
+
+    assert reader.ev_power_for_surplus_w(car) == 16 * 230.0
+    assert reader.ev_power_w(car) == 400.0
+
+
+def test_the_protection_caps_do_use_the_line_sensor():
+    reader = _power_reader(
+        {"ev_power_sensor_entity_id": "sensor.line"}, {"sensor.line": _State("1.8", "kW")}
+    )
+
+    assert reader.ev_power_w(_car(total_power=0.4)) == 1800.0
+
+
+def test_frozen_readings_scale_with_the_installation_phases():
+    reader = _power_reader(
+        {"stale_readings_use_setpoint_s": 180, "installation_phases": "3"}, unchanged_for_s=600
+    )
+
+    assert reader.ev_power_for_surplus_w(_car(current_target=10, voltage=230.0)) == 10 * 230.0 * 3
+
+
+def test_the_estimate_is_off_unless_the_option_is_set():
+    reader = _power_reader(unchanged_for_s=99999)
+
+    assert reader.ev_power_for_surplus_w(_car(total_power=0.4)) == 400.0
+
+
+def test_the_estimate_only_applies_while_the_car_charges():
+    reader = _power_reader({"stale_readings_use_setpoint_s": 180}, unchanged_for_s=99999)
+
+    assert reader.ev_power_for_surplus_w(_car(charging=False, total_power=0.0)) == 0.0
+
+
+def test_the_estimate_needs_a_known_age_and_a_setpoint():
+    options = {"stale_readings_use_setpoint_s": 180}
+
+    assert (
+        _power_reader(options, unchanged_for_s=None).ev_power_for_surplus_w(_car(total_power=0.4))
+        == 400.0
+    )
+    no_setpoint = _car(total_power=0.4, current_target=None)
+    assert _power_reader(options, unchanged_for_s=999).ev_power_for_surplus_w(no_setpoint) == 400.0
+
+
+def test_a_reader_built_without_the_age_never_estimates():
+    from tuya_ev_charger.surplus_reader import SurplusReader
+    from tuya_ev_charger.surplus_settings import settings_from_entry
+
+    settings = settings_from_entry(
+        types.SimpleNamespace(options={"stale_readings_use_setpoint_s": 180})
+    )
+    reader = SurplusReader(_Hass(), lambda: settings)
+
+    assert reader.ev_power_for_surplus_w(_car(total_power=0.4)) == 400.0
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"), [(0, 0), (30, 60), (60, 60), (180, 180), (9999, 3600), ("x", 0)]
+)
+def test_the_frozen_delay_is_kept_between_the_minimum_and_the_maximum(stored, expected):
+    from tuya_ev_charger.surplus_settings import settings_from_entry
+
+    settings = settings_from_entry(
+        types.SimpleNamespace(options={"stale_readings_use_setpoint_s": stored})
+    )
+
+    assert settings.stale_readings_use_setpoint_s == expected
+
+
+def _frozen_car_harness(monkeypatch, options=None, sensors=None):
+    """Mid-charge at 10 A: the charger still shows 0 W while the car draws 2.3 kW and the
+    house imports 500 W, so the real surplus is 1.8 kW."""
+    from test_surplus_state_machine import Harness, _metrics
+
+    h = Harness(
+        monkeypatch,
+        options=options,
+        sensors={"sensor.grid": 500, **(sensors or {})},
+        metrics=_metrics(charging=True, current_target=10, total_power_kw=0.0),
+    )
+    h.coordinator.readings_unchanged_for_s = lambda: 900.0
+    return h
+
+
+def test_a_charge_with_frozen_readings_is_judged_on_zero_power_when_nothing_is_set(monkeypatch):
+    """The plateau of #35: the charger's stale 0 W makes the house look like it imports."""
+    h = _frozen_car_harness(monkeypatch)
+
+    assert h.tick() == "stop_delay_pending"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"options": {"stale_readings_use_setpoint_s": 180}},
+        {
+            "options": {"ev_power_sensor_entity_id": "sensor.line"},
+            "sensors": {"sensor.line": 2300},
+        },
+    ],
+    ids=["setpoint estimate", "line sensor"],
+)
+def test_a_charge_with_frozen_readings_keeps_regulating_with_either_source(monkeypatch, extra):
+    h = _frozen_car_harness(monkeypatch, **extra)
+
+    assert h.tick() == "adjust_current"

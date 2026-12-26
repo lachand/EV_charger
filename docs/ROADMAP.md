@@ -140,7 +140,11 @@ Reading this file alone should be enough to resume without re-auditing the repo.
   stopped to avoid regressions on the smaller chargers). Control (start/stop,
   setpoint) is unaffected. Documented in the README's Compatibility list with
   the external-meter workaround (Shelly Pro EM etc.) for live telemetry and
-  surplus regulation. The one in-integration alternative — a persistent push
+  surplus regulation. **Update (2026-12-26):** the workaround is now an option, not a recipe:
+  `ev_power_sensor_entity_id` reads a meter on the charger's line live in the regulation and the
+  caps, and the opt-in `stale_readings_use_setpoint_s` falls back to the setpoint's power (an
+  upper bound, surplus only) once a charge shows no new reading for that long; `readings_stale`
+  on the connection health says when it applies. The one in-integration alternative — a persistent push
   listener (`XenonDevice.receive()` + heartbeat on the held socket) — was built
   as PR #104 (`d9dd7cc`) and **tested negative on hardware (2026-11-19,
   @herve-elter)**: the module does not push DP reports to a local persistent

@@ -1299,7 +1299,7 @@ def _reading(temperature=17.0, energy=0.0, duration=0, voltage=233.0, current=0.
 
 
 def test_readings_age_only_while_they_do_not_change(monkeypatch):
-    coord = _coordinator(monkeypatch)
+    coord = _coordinator(monkeypatch, data=None)
     assert coord.connection_health["readings_unchanged_for_s"] is None
 
     coord._async_note_readings(_reading())
@@ -1663,3 +1663,55 @@ def test_an_empty_meter_does_not_mark_the_run_as_resumed(monkeypatch):
     asyncio.run(coord._async_on_metrics(_metrics()))
 
     assert seen == [False]
+
+
+# --- frozen readings during a charge (#35, #118) ----------------------------------
+
+
+def _charging_data(charging=True):
+    return types.SimpleNamespace(do_charge=charging, work_state_debug="WORKING")
+
+
+def test_readings_are_stale_only_during_a_charge_and_after_the_delay(monkeypatch):
+    from tuya_ev_charger.const import FROZEN_READINGS_AFTER_S
+
+    coord = _coordinator(monkeypatch)
+    coord.data = _charging_data()
+    coord._async_note_readings(_reading())
+
+    coord.clock.now += FROZEN_READINGS_AFTER_S - 1
+    assert coord.connection_health["readings_stale"] is False
+
+    coord.clock.now += 1
+    assert coord.connection_health["readings_stale"] is True
+    assert coord.readings_unchanged_for_s() == FROZEN_READINGS_AFTER_S
+
+
+def test_frozen_readings_at_rest_are_not_stale(monkeypatch):
+    """A charger that is not charging serves old values all the time: nothing to flag."""
+    coord = _coordinator(monkeypatch)
+    coord.data = _charging_data(charging=False)
+    coord.data.work_state_debug = "IDLEINS"
+    coord._async_note_readings(_reading())
+    coord.clock.now += 3600
+
+    assert coord.connection_health["readings_stale"] is False
+
+
+def test_a_refresh_clears_the_stale_flag(monkeypatch):
+    coord = _coordinator(monkeypatch)
+    coord.data = _charging_data()
+    coord._async_note_readings(_reading())
+    coord.clock.now += 600
+    assert coord.connection_health["readings_stale"] is True
+
+    coord._async_note_readings(_reading(voltage=231.0))
+
+    assert coord.connection_health["readings_stale"] is False
+
+
+def test_the_age_is_unknown_before_the_first_poll(monkeypatch):
+    coord = _coordinator(monkeypatch)
+
+    assert coord.readings_unchanged_for_s() is None
+    assert coord.connection_health["readings_stale"] is False

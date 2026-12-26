@@ -193,6 +193,87 @@ sensor on the charger's line starts to read something.
 
 ---
 
+## Readings that stay frozen
+
+Some chargers answer, and answer **old numbers**. The Wi-Fi module serves cached values for its
+power, current and voltage and refreshes them only about every **10 minutes** (a Tuya platform
+log quota, confirmed by the vendor), while the charger's own screen is live. It was seen on the
+dé 7.4 kW wallbox (#35), on a `depow_v2` at rest (#118) and, in a different form, on a 3 kW unit
+cut off from the internet (#144). The charger is reachable, the entities are available, and
+nothing looks wrong, except that the numbers do not move.
+
+> [!IMPORTANT]
+> **What it does to the regulation.** The integration subtracts the car's power from the meter
+> to find the surplus. With a frozen reading the car looks like it draws what it drew ten
+> minutes ago, so the current **climbs, then stops at a plateau**: the car draws more than the
+> charger says, the surplus looks smaller than it is, and the regulation holds back. The load
+> balancing and inverter caps are fed the same stale figure.
+
+**Is it yours?** Open `sensor.connection_health`:
+
+- `readings_unchanged_for_s` is how long the voltage, temperature and session counters have not
+  moved. A long value while the charger is idle is normal; a long value **during a charge** is
+  the cache.
+- `readings_stale` is `true` when a charge is running and nothing has moved for 3 minutes.
+
+> [!NOTE]
+> We tried to force a refresh from the integration, on real chargers. The `UPDATEDPS` command
+> changed nothing (7.4 kW wallbox, #35), and a permanent local connection with a listener
+> received no push from the module (PR #104, closed). A write to the DP 188 *refresh* data point
+> is still unconfirmed (#118). The module serves what it serves, and the vendor says it is a
+> platform limit. That is why the two options below take the figure from somewhere else.
+
+### Option 1: a power sensor on the charger's line (the reliable one)
+
+Set **Charger power sensor** (`ev_power_sensor_entity_id`, under *Charger and polling*) to a
+meter that measures **only the charger's line**: a Shelly Pro EM, an ESP32 with a CT clamp, a
+smart plug that reports power. It is read live by the regulation and by the protection caps,
+in place of the charger's own figure.
+
+> [!WARNING]
+> - Pick the sensor **on the charger's line**, not the grid meter and not the whole house: a
+>   house total would be read as the car's draw.
+> - W and kW are both understood. A negative reading counts as 0.
+> - If the sensor is unavailable, the integration does **not** read it as zero and does not stop
+>   the charge: it falls back to the estimate below, if you enabled it, then to the charger's own
+>   figure.
+> - The charger's own power entities, the session cost split and the vehicle charge curves keep
+>   using the charger's figure; the line sensor feeds the surplus regulation, the load-balancing
+>   and inverter caps and the integration's running session energy.
+
+### Option 2: estimate from the setpoint (off by default)
+
+Set **Use the setpoint's power when the charger's readings stay frozen**
+(`stale_readings_use_setpoint_s`) to a number of seconds, **180 is a good start** (60 to 3600;
+0 turns it off). While the car charges and none of the charger's readings has moved for that
+long, the regulation takes **setpoint x line voltage** (x 3 on a three-phase installation) as the
+car's draw. It is back to the charger's figure as soon as a reading moves.
+
+> [!WARNING]
+> **It is an upper bound, not a measurement.** A car draws at most what it is offered, and often
+> less (a nearly full battery, a hot day). With the estimate the surplus can look **larger than it
+> is**, and the car then keeps a current that the sun does not fully cover, so a part is drawn from
+> the grid. The load-balancing and inverter caps **do not use the estimate** (an over-stated car draw
+> would under-state the house and loosen a safety limit): they keep reading the line sensor if you set
+> one, or the charger's figure as before. If you can add a meter, prefer option 1.
+>
+> It only acts during a charge, and only when the readings have really stopped moving. A charger
+> that never reports a voltage, a current or a session counter during a charge (some AFYEEV
+> layouts) looks frozen to it all the time: for those, use option 1, or
+> *Estimate the power from the current setpoint* (#139).
+
+When both are set, the line sensor wins.
+
+### A charger that goes silent when its internet is blocked (#144)
+
+One 3 kW unit stops updating after about two days when its internet access is blocked, and
+works again as soon as it is allowed. The module appears to need the Tuya cloud to keep its
+local answers fresh. If you block the charger from the internet, **let it reach the Tuya cloud**
+(it is only used by the module itself, the integration never talks to it), or give it back its
+access when `readings_unchanged_for_s` climbs.
+
+---
+
 ## Charging current
 
 Chargers advertise a short list of currents in DP 107, e.g. `[6, 8, 10, 13, 16]`.
@@ -682,7 +763,10 @@ the cached fault verdict, how many times the charger was relocated after an IP
 change, how many times the `local_key` was re-fetched, and `readings_unchanged_for_s`:
 how long the voltage, temperature and session counters have not moved. A long value
 while the charger is not charging means its module is serving cached values (#35, #118);
-it is a limit of the module, not of the integration.
+it is a limit of the module, not of the integration. `readings_stale` is `true` when a charge is
+running and the readings have not moved for 3 minutes: see
+[Readings that stay frozen](#readings-that-stay-frozen) for what it does to the regulation and the
+two options that work around it.
 
 It stays **available while the charger is unreachable** — that is when it is
 worth reading. A Tuya charger accepts a single local connection, so contention
@@ -767,6 +851,46 @@ charging, instead of holding the last value.
 
 ---
 
+## Opt-in options at a glance
+
+Everything below is **off or empty until you set it**: installing or updating changes none of
+these behaviours by itself. The one exception is flagged in the first row. Each row links to the
+section that explains it; read the last column before you switch one on.
+
+### Switches
+
+| Option (`key`) | What it changes | Before you turn it on |
+|---|---|---|
+| *Stop re-sending the start command to a car that does not answer* (`stop_resending_unanswered_start`) | After 90 s without a charge, the start is no longer re-sent; the decision reason reads `vehicle_not_responding` | **On by default, on a charger that does not report DP 140** (#165), off elsewhere; a value you saved always wins. See [The car does not resume after a pause](#the-car-does-not-resume-after-a-pause) |
+| *Believe the energy counter over a charger that says it is not charging* (`charging_evidence_from_energy`) | A charger reporting "plugged in" is treated as charging while its session energy keeps rising (seen after a reboot) | `depow_v2` and `generic_v1` only. A charge that ends in the same state can read as charging for up to 10 minutes. Needs a reload |
+| *Estimate the power from the current setpoint when the charger reports none* (`estimate_power_from_setpoint`) | Shows setpoint x voltage while charging instead of 0 W | `afyeev_v1` chargers that report no power (the Andalung). An **upper bound**, flagged `estimated` on the power sensors |
+| *Use the setpoint's power when the charger's readings stay frozen* (`stale_readings_use_setpoint_s`, seconds, `0` = off) | The surplus regulation takes setpoint x line voltage as the car's draw once a charge shows no new reading for that long | An **upper bound**: it can make the surplus look larger than it is, so some of the charge comes from the grid. The protection caps never use it. [Readings that stay frozen](#readings-that-stay-frozen) |
+| *Regulate on the protection limits alone* (`cap_only_regulation`) | With surplus mode off, climbs back to the highest current the load-balancing and inverter caps allow | The current follows your caps, so they must be right. [Regulating on the limits alone](#regulating-on-the-limits-alone) |
+| *Start charging at the highest available current* (`cap_only_start_at_max_current`) | A charge starts at the highest current the caps allow instead of climbing from the minimum | A first burst at full current: check your circuit rating (`max_charge_current_a`) first |
+| *Keep charging at the minimum current when the surplus is too small* (`surplus_stay_at_min_current`) | A charge carries on at the minimum current instead of stopping | **Imports the difference from the grid.** Set the stop threshold to what you accept to import. [Surplus mode](#surplus-mode) |
+| *Also charge from the grid during off-peak hours* (`surplus_charge_in_off_peak`) | In surplus mode, an off-peak window also drives a grid charge | It charges from the grid by design. [Off-peak hours](#off-peak-hours-and-departure-time) |
+| *Hold the charging current from the battery* (`surplus_hold_from_battery`) | While the battery is above its low threshold, a running charge is held at the highest current the caps allow | Needs the battery SOC sensor; **draws on the house battery** (bounded by its discharge budget when a net-discharge sensor is set) |
+| *Split session energy between grid, solar and house battery* (`self_consumption_split`) | Session cost prices only the grid share at the tariff | Needs the grid (and battery) sensor. [Session history and cost](#session-history-and-cost) |
+| *Enable solar surplus mode* (`surplus_mode_enabled`) | The surplus regulation itself | Needs the grid power sensor. [Surplus mode](#surplus-mode) |
+
+### Features that start when you set a sensor or a number
+
+| Option (`key`) | What it starts | Section |
+|---|---|---|
+| *Charger power sensor* (`ev_power_sensor_entity_id`) | Reads the charger's power live from a meter on its line, for modules that serve a 10-minute-old cache | [Readings that stay frozen](#readings-that-stay-frozen) |
+| *Maximum house power for load balancing* (`max_house_power_w`, `0` = off) | The load-balancing cap | [Load balancing](#load-balancing) |
+| *Maximum measured-load power* (`max_inverter_power_w`, `0` = off) with the *total-load sensor* | The inverter output cap | [Inverter output limit](#inverter-output-limit) |
+| *Entities announcing a large load* (`load_reservations`) | The current is lowered before the meter shows a hob or an oven | [Reacting before the meter moves](#reacting-before-the-meter-moves) |
+| *External charge-allowed sensor* | Blocks charging entirely while the sensor says no | [Blocking charging on an external condition](#blocking-charging-on-an-external-condition) |
+| *Off-peak windows* or *off-peak sensor*, *critical peak sensor* | Waits for off-peak hours; the critical peak removes the departure override | [Off-peak hours and departure time](#off-peak-hours-and-departure-time) |
+| *Departure time* and *energy needed by departure* | A deadline that overrides the off-peak wait | [Off-peak hours and departure time](#off-peak-hours-and-departure-time) |
+| *Prices* (`off_peak_price`, `peak_price`) or *price sensor* | Cost of each session | [Session history and cost](#session-history-and-cost) |
+| *Potential curtailed power sensor* | The `zero_injection` regulation | [Surplus mode](#surplus-mode) |
+| *Battery SOC sensor*, *net discharge sensor*, *1 h solar forecast sensor* | The battery gate, the discharge guard and the forecast anti-drop guard | [Surplus mode](#surplus-mode) |
+| *Vehicles* (`vehicles`) | Per-car energy tracking | [Per-vehicle energy tracking](#per-vehicle-energy-tracking) |
+
+---
+
 ## Options
 
 | Option | Purpose |
@@ -781,6 +905,8 @@ charging, instead of holding the last value.
 | `installation_phases` | `1` or `3`; scales every watts-to-amps conversion (surplus target, both protection caps) |
 | `max_inverter_power_w` / `total_load_sensor_entity_id` | Cap total load under a hybrid inverter's rating; `0` disables |
 | `cap_only_regulation` | With surplus mode off, climb back to the highest current the protection caps allow and restart after a no-headroom stop (default off) |
+| `ev_power_sensor_entity_id` | Optional power sensor (W or kW) on the **charger's own line**, read live by the regulation and the protection caps in place of the charger's figure, for modules that serve a 10-minute-old cache (#35). See [Readings that stay frozen](#readings-that-stay-frozen) |
+| `stale_readings_use_setpoint_s` | Off by default (`0`). After this many seconds (60 to 3600, 180 is a good start) without any new reading during a charge, the regulation takes setpoint x line voltage as the car's draw. An **upper bound**: it can overstate the surplus. The line sensor above wins when both are set |
 | `external_charge_allowed_sensor_entity_id`, `external_charge_allowed_sensor_inverted` | Optional binary_sensor/input_boolean gate; blocks charging entirely, even `force_charge_for`, when it says no |
 | `vehicles` | Comma-separated car names; enables per-vehicle tracking |
 | `max_house_power_w` | Subscribed power for load balancing; `0` disables it |
@@ -1097,6 +1223,19 @@ git submodule update --init
 
 ## Troubleshooting
 
+**The current climbs, then stops at a plateau, or the power and current look frozen.** Open
+`sensor.connection_health`: if `readings_stale` is `true` during a charge, the charger's module
+is serving a cache that refreshes about every 10 minutes. Nothing the integration sends makes
+it refresh. Add a power sensor on the charger's line (`ev_power_sensor_entity_id`), or turn on the
+estimate from the setpoint (`stale_readings_use_setpoint_s`, 180 to start) and read its
+limits first: [Readings that stay frozen](#readings-that-stay-frozen).
+
+**The charger beeps every few seconds with the car plugged in and idle.** A charger that does not
+report DP 140 shows a charge only once the car draws current, so the start was re-sent every cycle
+and each write beeps (#165). Since 2.29.1 the integration stops after 90 s on such a charger; on an
+older version, tick *Stop re-sending the start command to a car that does not answer* under
+*Charger and polling*. See [The car does not resume after a pause](#the-car-does-not-resume-after-a-pause).
+
 A diagnostic script is included: `tools/tuya_autodetect_test.py`. Run it on a
 machine on the same network as the charger.
 
@@ -1254,12 +1393,12 @@ its Tuya product id or its firmware: they are written out in the table below.
 | dé Portable EV Charger 3.5 / 3.7 kW | category `qccdz`, no DP 102 | 1.1.25+ | `qccdz_v1` | 🟡 Partial | Power, current, voltage, session energy, status, temperature, faults, on/off, setpoint, plug-in action (DP 36) | Schedule and NFC are not mapped | #46 |
 | dé Portable EV Charger 11 kW, 3-phase (`deM2E11B075A`) | `qccdz`, product id `c8kwhktwaulxfb9c` | 2.1.27-EU | `qccdz_v1` | 🧪 Reported | Same as the line above, plus total power | The charger reports one phase's voltage and current only: L2/L3 mirror L1 (balanced load assumed). Set *Installation phases* to 3. Pick `qccdz_v1`, not the default `depow_v2` | #115, #45 |
 | dé Portable EV Charger 11 kW, 3-phase | `qccdz` | 2.1.26-E | `qccdz_v1` | 🧪 Reported | Same as the line above | Same limit | #45 |
-| dé EV Charger Wallbox 7.4 kW V2 (`deWB07B07BAU`, single-phase) | DP 102 JSON blob | 7.x | `depow_v2` | 🟡 Partial | Start/stop, current setpoint | The Wi-Fi module refreshes DP 102 only about every **10 minutes** unless the Tuya app is open (a Tuya platform log quota, confirmed with the vendor; the charger's own screen is live). Use an external meter (Shelly Pro EM, ESP32, ...) as the grid/EV power sensor | #35 |
+| dé EV Charger Wallbox 7.4 kW V2 (`deWB07B07BAU`, single-phase) | DP 102 JSON blob | 7.x | `depow_v2` | 🟡 Partial | Start/stop, current setpoint | The Wi-Fi module refreshes DP 102 only about every **10 minutes** unless the Tuya app is open (a Tuya platform log quota, confirmed with the vendor; the charger's own screen is live). Put a meter on the charger's line (Shelly Pro EM, ESP32, ...) and set it as the **Charger power sensor** option: the regulation then reads it live. Without one, the option *Use the setpoint's power when the charger's readings stay frozen* estimates the draw from the setpoint (an upper bound). See *Readings that stay frozen* | #35 |
 | Feyree portable charger, 3-phase (`ebdm8ax35pgodi2s`) | `qccdz`, product id `ebdm8ax35pgodi2s` | — | `feyree_v1` | 🧪 Reported | Per-phase voltage and current, power (V × A), energy, temperature, setpoint, start/stop, faults | Schedule and NFC are not mapped | #98 |
 | Kolanky F4-11KWAPP5M, 11 kW three-phase | `qccdz`, product id `7bvgooyjhiua1yyq` | — | `feyree_v1` | 🧪 Reported | Voltage (whole volts) and current of one phase, total power from DP 109, energy, setpoint, start/stop | Reports a single phase's voltage and current only, so the other two are not shown; the total power is the charger's own reading, in steps of 0.1 kW | #136 |
 | AFYEEV single-phase charger, 16 A | DP 3 `charger_*` states, DP 4, DP 18; no DP 102 | 2.0.0 | `afyeev_v1` | 🧪 Reported | Start/stop, current setpoint, status, temperature, faults, power, session energy and cost once a session has ended | Power is a whole number of kW (the integer part) and there is no voltage, current or per-phase value, so use an external meter for surplus regulation. The session energy (DP 25) only appears when a session ends, and resets to 0 about six hours later; the lifetime energy (DP 1) moves in steps about every half hour, so the session figures follow those steps. A stop sent by the integration reads as paused; a stop from the app or a car that is full reads as charged and closes the session (the charger gives the same state and switches DP 18 off itself). The app's delayed charging sets DP 14 (`charge_delay`) and DP 28; the integration does not write them, and whether the delay overrides its commands is untested. Based on a full night's capture | #110 |
 | Andalung portable charger, 16 A single phase | Same DP 3 `charger_*` layout as the AFYEEV; Tuya standard instruction set `work_state`, `charge_cur_set`, `switch` | SW 1.6.6 | `afyeev_v1` | 🧪 Reported | Start/stop, current setpoint, status, temperature | No voltage, no current, no energy counter, and the power DP (DP 9) stayed at 0 while the car drew 10 A in the first capture (the AFYEEV's takes about 90 s to move). The Tuya cloud's own specification lists none of them either. The "Estimate the power from the current setpoint" option shows the setpoint times 230 V while charging, flagged `estimated`. The charger reports `generic_v1` at setup: select `afyeev_v1` in the options | #139 |
-| depow_v2 charger, firmware 2.9.3 | DP 102 JSON blob | 2.9.3 | `depow_v2` | 🧪 Reported | Setpoint changes reach the charger; while charging, DP 102 is live (it changes every 60 s on a direct read) | At rest the module refreshes its readings rarely (the temperature moved about once an hour), so they look stale: the module serves cached values, as in #35. `UPDATEDPS` does not change that (tested). A write seems to make it report once, which `tools/capture_dps.py --write-188-every` is meant to confirm. Use an external meter for live power. The first write after hours of sleep is dropped by the waking charger, so the integration sends it a second time | #118 |
+| depow_v2 charger, firmware 2.9.3 | DP 102 JSON blob | 2.9.3 | `depow_v2` | 🧪 Reported | Setpoint changes reach the charger; while charging, DP 102 is live (it changes every 60 s on a direct read) | At rest the module refreshes its readings rarely (the temperature moved about once an hour), so they look stale: the module serves cached values, as in #35. `UPDATEDPS` does not change that (tested). A write seems to make it report once, which `tools/capture_dps.py --write-188-every` is meant to confirm. Use the **Charger power sensor** option (a meter on the charger's line) for live power, or the frozen-readings estimate (see *Readings that stay frozen*). The first write after hours of sleep is dropped by the waking charger, so the integration sends it a second time | #118 |
 <!-- compat:supported:end -->
 
 ### Not supported yet

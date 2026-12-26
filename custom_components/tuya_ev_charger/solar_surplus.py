@@ -62,7 +62,7 @@ from .surplus_decision import (
     current_supported_by,
     raw_surplus_w,
 )
-from .surplus_metrics import ev_power_w, is_charging, line_voltage
+from .surplus_metrics import is_charging, line_voltage
 from .surplus_reader import SurplusReader
 from .surplus_settings import parse_end_time, settings_from_entry
 from .tuya_ev_charger import TuyaEVChargerClient
@@ -128,7 +128,9 @@ class SolarSurplusController:
         self._client = client
         self._coordinator = coordinator
         self._settings = settings_from_entry(entry)
-        self._inputs = SurplusReader(hass, lambda: self._settings)
+        self._inputs = SurplusReader(
+            hass, lambda: self._settings, lambda: self._coordinator.readings_unchanged_for_s()
+        )
         # `monotonic` is looked up at call time so a patched clock in tests applies.
         self._caps = ProtectionCaps(hass, lambda: self._settings, self._inputs, lambda: monotonic())
         self._unsub_sensor: CALLBACK_TYPE | None = None
@@ -413,7 +415,9 @@ class SolarSurplusController:
         if context.is_charging or not context.vehicle_connected:
             self.rearm_start_watch()
         if context.grid_power_w is not None:
-            self._grid_sign.observe(ev_power_w=ev_power_w(data), grid_power_w=context.grid_power_w)
+            self._grid_sign.observe(
+                ev_power_w=self._inputs.ev_power_w(data), grid_power_w=context.grid_power_w
+            )
         # A phase counts when it carries current: a single-phase wallbox can still
         # report a voltage on L2/L3 (#35), which is not evidence of a 3-phase wiring.
         self._phase_count.observe(
@@ -566,7 +570,7 @@ class SolarSurplusController:
             return False, None
         power_w = battery_hold_power_w(
             grid_power_w=grid_power_w,
-            ev_power_w=ev_power_w(data),
+            ev_power_w=self._inputs.ev_power_for_surplus_w(data),
             battery_net_discharge_w=discharge_w,
             discharge_budget_w=self._inputs.allowed_battery_discharge_w(),
         )
@@ -916,7 +920,7 @@ class SolarSurplusController:
         )
         inputs = SurplusInputs(
             grid_power_w=grid_power_w,
-            ev_power_w=ev_power_w(data),
+            ev_power_w=self._inputs.ev_power_for_surplus_w(data),
             curtailed_power_w=curtailed_w,
             battery_discharge_over_limit_w=discharge_over_limit_w,
         )
@@ -1101,7 +1105,7 @@ class SolarSurplusController:
         if elapsed_s <= 0:
             return
 
-        power_kw = ev_power_w(data) / 1000.0
+        power_kw = self._inputs.ev_power_w(data) / 1000.0
         session_increment_kwh = power_kw * (elapsed_s / 3600.0)
         self._session_energy_kwh += max(0.0, session_increment_kwh)
         self._schedule_save()

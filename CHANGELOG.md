@@ -24,6 +24,28 @@ published normally** and HACS offers them without enabling beta versions.
   most, then the decision reason reads `vehicle_not_responding`. A value you have saved always wins
   (untick the option to get the old behaviour back); chargers that report DP 140 are unchanged.
 
+**Opt-in, nothing changes unless you set them.** Two options for a charger whose Wi-Fi module serves
+a cache of its readings (about every 10 minutes: #35, #118; the reason the current climbs, then sits
+at a plateau). Both are under *Charger and polling*, take effect without a reload, and are described
+in the README under *Readings that stay frozen*.
+
+- **Charger power sensor (`ev_power_sensor_entity_id`).** A power sensor on the charger's own line
+  (a Shelly, say; W or kW), read live by the surplus regulation, the load-balancing and inverter
+  caps and the running session energy in place of the charger's figure. An unavailable sensor falls
+  back to the charger's reading, it never counts as zero. The README already pointed to an external
+  meter as the workaround; this is the option that uses it.
+- **Use the setpoint's power when the readings stay frozen (`stale_readings_use_setpoint_s`, off
+  by default).** While the car charges and none of the charger's readings has moved for that many
+  seconds (60 to 3600, 180 to start), the surplus regulation takes setpoint x line voltage (x 3 on a
+  three-phase installation) as the car's draw. It is an **upper bound**: a car that draws less makes
+  the surplus look larger than it is. The protection caps never use it, and the line sensor wins
+  when both are set.
+- **`readings_stale` on the connection health sensor** (and in the diagnostics): `true` while a
+  charge is running and the readings have not moved for 3 minutes, whatever the options say.
+- **README: every opt-in option in one place.** A new section *Opt-in options at a glance* lists the
+  switches, with what each changes and what to know before turning it on, and the features that
+  start when you set a sensor or a number.
+
 ## 2.29.1-beta3
 
 Pre-release: HACS offers it only with beta versions enabled. No entity is added, removed or

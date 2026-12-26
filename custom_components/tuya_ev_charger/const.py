@@ -203,6 +203,13 @@ CONF_STOP_RESENDING_UNANSWERED_START = "stop_resending_unanswered_start"
 # hardware yet.
 CONF_CHARGING_EVIDENCE_FROM_ENERGY = "charging_evidence_from_energy"
 CONF_ESTIMATE_POWER_FROM_SETPOINT = "estimate_power_from_setpoint"
+# A power sensor on the charger's own line (a Shelly, say): read live by the
+# regulation in place of the charger's reading, which some modules serve from a
+# cache that refreshes every ~10 min (#35, #118).
+CONF_EV_POWER_SENSOR_ENTITY_ID = "ev_power_sensor_entity_id"
+# Opt-in: while the charger's readings have not moved for this many seconds
+# during a charge, the regulation takes the setpoint's power as the car's draw.
+CONF_STALE_READINGS_USE_SETPOINT_S = "stale_readings_use_setpoint_s"
 
 # Options the solar-surplus controller owns end to end: it re-reads them itself
 # on a config-entry update (`SolarSurplusController.async_apply_settings`), and
@@ -229,6 +236,8 @@ LIVE_APPLIABLE_OPTION_KEYS: frozenset[str] = frozenset(
         CONF_SURPLUS_CHARGE_IN_OFF_PEAK,
         CONF_SURPLUS_HOLD_FROM_BATTERY,
         CONF_STOP_RESENDING_UNANSWERED_START,
+        CONF_EV_POWER_SENSOR_ENTITY_ID,
+        CONF_STALE_READINGS_USE_SETPOINT_S,
         CONF_MAX_COMFORT_CURRENT_A,
     }
 )
@@ -414,6 +423,14 @@ DEFAULT_SURPLUS_HOLD_FROM_BATTERY = False
 DEFAULT_STOP_RESENDING_UNANSWERED_START = False
 DEFAULT_CHARGING_EVIDENCE_FROM_ENERGY = False
 DEFAULT_ESTIMATE_POWER_FROM_SETPOINT = False
+DEFAULT_EV_POWER_SENSOR_ENTITY_ID = ""
+DEFAULT_STALE_READINGS_USE_SETPOINT_S = 0  # 0 = off
+# Shorter than a minute is a charger refreshing normally, so the option starts there.
+MIN_STALE_READINGS_USE_SETPOINT_S = 60
+MAX_STALE_READINGS_USE_SETPOINT_S = 3600
+# Readings unchanged this long during a charge are reported as stale
+# (`readings_stale` on the connection health), whatever the option says.
+FROZEN_READINGS_AFTER_S = 180
 MIN_SURPLUS_THRESHOLD_W = 0
 MAX_SURPLUS_THRESHOLD_W = 22000
 MIN_SURPLUS_MAX_BATTERY_DISCHARGE_FOR_EV_W = 0
