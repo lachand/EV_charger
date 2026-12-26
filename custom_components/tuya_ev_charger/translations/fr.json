@@ -102,12 +102,16 @@
               "charger_profile_json": "Mapping DP custom (JSON, optionnel)",
               "charging_evidence_from_energy": "Croire le compteur d'energie plutot qu'une borne qui dit ne pas charger (experimental)",
               "stop_resending_unanswered_start": "Ne plus renvoyer la commande de demarrage a une voiture qui ne repond pas",
-              "estimate_power_from_setpoint": "Estimer la puissance à partir du courant de consigne quand la borne n'en rapporte aucune (expérimental)"
+              "estimate_power_from_setpoint": "Estimer la puissance à partir du courant de consigne quand la borne n'en rapporte aucune (expérimental)",
+              "ev_power_sensor_entity_id": "Capteur de puissance de la borne (W ou kW, optionnel) - un compteur sur la ligne de la borne seule, par ex. un Shelly",
+              "stale_readings_use_setpoint_s": "Utiliser la puissance de la consigne quand les mesures de la borne restent figees (secondes, 0 = desactive)"
             },
             "data_description": {
               "charging_evidence_from_energy": "Experimental, desactive par defaut. Apres un redemarrage, certaines bornes indiquent \"branche\" alors que la voiture charge ; quand l'energie de la session continue d'augmenter dans cet etat, on la considere comme en charge. Profils depow_v2 et generic_v1 uniquement. Pas encore valide sur materiel.",
               "stop_resending_unanswered_start": "Active par defaut sur une borne qui ne remonte pas la DP 140, desactivee sur les autres tant que vous ne la cochez pas. Une telle borne n'affiche une charge que quand la voiture tire du courant : la commande de demarrage est donc renvoyee a chaque cycle et la borne bipe. Active, elle s'arrete au bout de 90 s et la raison de decision devient vehicle_not_responding. Une valeur choisie ici l'emporte toujours : decochez pour retrouver l'ancien comportement.",
-              "estimate_power_from_setpoint": "Désactivé par défaut. Pour les bornes au format AFYEEV qui ne rapportent aucune puissance pendant la charge (Andalung). Pendant la charge, la puissance vaut le courant de consigne multiplié par 230 V au lieu de 0, et les capteurs de puissance ont un attribut `estimated`. C'est une borne supérieure, pas une mesure."
+              "estimate_power_from_setpoint": "Désactivé par défaut. Pour les bornes au format AFYEEV qui ne rapportent aucune puissance pendant la charge (Andalung). Pendant la charge, la puissance vaut le courant de consigne multiplié par 230 V au lieu de 0, et les capteurs de puissance ont un attribut `estimated`. C'est une borne supérieure, pas une mesure.",
+              "ev_power_sensor_entity_id": "Optionnel. Un capteur de puissance qui mesure uniquement la ligne de la borne (un Shelly ou equivalent), en W ou kW ; ni le compteur reseau, ni toute la maison. La regulation et les limites de protection le lisent en direct a la place de la valeur de la borne, que certains modules ne rafraichissent que toutes les 10 minutes. S'il est indisponible, la source suivante est utilisee.",
+              "stale_readings_use_setpoint_s": "Desactive par defaut, 0 le coupe. Tant que la voiture charge et qu'aucune mesure de la borne n'a bouge depuis ce nombre de secondes (60 a 3600, 180 pour commencer), la regulation prend la consigne multipliee par la tension de ligne comme puissance de la voiture. C'est une borne haute : une voiture qui tire moins que la consigne fait paraitre le surplus plus grand qu'il n'est. Le capteur de puissance ci-dessus, s'il est regle, passe en premier."
             }
           },
           "current": {

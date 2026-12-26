@@ -20,6 +20,7 @@ from .const import (
     CONF_CRITICAL_PEAK_SENSOR_INVERTED,
     CONF_DEPARTURE_ENERGY_KWH,
     CONF_DEPARTURE_TIME,
+    CONF_EV_POWER_SENSOR_ENTITY_ID,
     CONF_EXTERNAL_CHARGE_ALLOWED_SENSOR_ENTITY_ID,
     CONF_EXTERNAL_CHARGE_ALLOWED_SENSOR_INVERTED,
     CONF_INSTALLATION_PHASES,
@@ -30,6 +31,7 @@ from .const import (
     CONF_OFF_PEAK_SENSOR_INVERTED,
     CONF_OFF_PEAK_WINDOWS,
     CONF_PRICE_SENSOR_ENTITY_ID,
+    CONF_STALE_READINGS_USE_SETPOINT_S,
     CONF_STOP_RESENDING_UNANSWERED_START,
     CONF_SURPLUS_ADJUST_DOWN_COOLDOWN_S,
     CONF_SURPLUS_ADJUST_UP_COOLDOWN_S,
@@ -60,6 +62,7 @@ from .const import (
     DEFAULT_CRITICAL_PEAK_SENSOR_INVERTED,
     DEFAULT_DEPARTURE_ENERGY_KWH,
     DEFAULT_DEPARTURE_TIME,
+    DEFAULT_EV_POWER_SENSOR_ENTITY_ID,
     DEFAULT_EXTERNAL_CHARGE_ALLOWED_SENSOR_ENTITY_ID,
     DEFAULT_EXTERNAL_CHARGE_ALLOWED_SENSOR_INVERTED,
     DEFAULT_INSTALLATION_PHASES,
@@ -70,6 +73,7 @@ from .const import (
     DEFAULT_OFF_PEAK_SENSOR_INVERTED,
     DEFAULT_OFF_PEAK_WINDOWS,
     DEFAULT_PRICE_SENSOR_ENTITY_ID,
+    DEFAULT_STALE_READINGS_USE_SETPOINT_S,
     DEFAULT_STOP_RESENDING_UNANSWERED_START,
     DEFAULT_SURPLUS_ADJUST_DOWN_COOLDOWN_S,
     DEFAULT_SURPLUS_ADJUST_UP_COOLDOWN_S,
@@ -95,6 +99,7 @@ from .const import (
     DEFAULT_TOTAL_LOAD_SENSOR_ENTITY_ID,
     MAX_DEPARTURE_ENERGY_KWH,
     MAX_MAX_HOUSE_POWER_W,
+    MAX_STALE_READINGS_USE_SETPOINT_S,
     MAX_SURPLUS_BATTERY_SOC_THRESHOLD_PCT,
     MAX_SURPLUS_DELAY_S,
     MAX_SURPLUS_MAX_BATTERY_DISCHARGE_FOR_EV_W,
@@ -102,6 +107,7 @@ from .const import (
     MAX_SURPLUS_THRESHOLD_W,
     MIN_DEPARTURE_ENERGY_KWH,
     MIN_MAX_HOUSE_POWER_W,
+    MIN_STALE_READINGS_USE_SETPOINT_S,
     MIN_SURPLUS_BATTERY_SOC_THRESHOLD_PCT,
     MIN_SURPLUS_DELAY_S,
     MIN_SURPLUS_MAX_BATTERY_DISCHARGE_FOR_EV_W,
@@ -159,6 +165,28 @@ class SolarSurplusSettings:
     forecast_sensor_entity_id: str
     external_charge_allowed_sensor_entity_id: str
     external_charge_allowed_sensor_inverted: bool
+    # A power sensor on the charger's own line, read in place of the charger's
+    # reading, and how long frozen readings may last before the setpoint's power
+    # stands in for them (0 = never).
+    ev_power_sensor_entity_id: str
+    stale_readings_use_setpoint_s: int
+
+
+def _stale_readings_after_s(options: Any) -> int:
+    """The delay after which frozen readings are replaced; 0 is off.
+
+    A positive value under the minimum is raised to it: a charger that refreshes
+    every minute is not frozen, and a shorter delay would swap its live readings
+    for an estimate.
+    """
+    seconds = option_int(
+        options,
+        CONF_STALE_READINGS_USE_SETPOINT_S,
+        DEFAULT_STALE_READINGS_USE_SETPOINT_S,
+        0,
+        MAX_STALE_READINGS_USE_SETPOINT_S,
+    )
+    return max(seconds, MIN_STALE_READINGS_USE_SETPOINT_S) if seconds else 0
 
 
 def settings_from_entry(entry: ConfigEntry) -> SolarSurplusSettings:
@@ -297,6 +325,12 @@ def settings_from_entry(entry: ConfigEntry) -> SolarSurplusSettings:
             CONF_INSTALLATION_PHASES,
             DEFAULT_INSTALLATION_PHASES,
         ),
+        ev_power_sensor_entity_id=_option_str(
+            options,
+            CONF_EV_POWER_SENSOR_ENTITY_ID,
+            DEFAULT_EV_POWER_SENSOR_ENTITY_ID,
+        ),
+        stale_readings_use_setpoint_s=_stale_readings_after_s(options),
         total_load_sensor_entity_id=_option_str(
             options,
             CONF_TOTAL_LOAD_SENSOR_ENTITY_ID,

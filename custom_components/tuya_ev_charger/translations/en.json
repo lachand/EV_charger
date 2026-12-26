@@ -102,12 +102,16 @@
               "charger_profile_json": "Custom DP mapping (JSON, optional)",
               "charging_evidence_from_energy": "Believe the energy counter over a charger that says it is not charging (experimental)",
               "stop_resending_unanswered_start": "Stop re-sending the start command to a car that does not answer",
-              "estimate_power_from_setpoint": "Estimate the power from the current setpoint when the charger reports none (experimental)"
+              "estimate_power_from_setpoint": "Estimate the power from the current setpoint when the charger reports none (experimental)",
+              "ev_power_sensor_entity_id": "Charger power sensor (W or kW, optional) - a meter on the charger's own line, e.g. a Shelly",
+              "stale_readings_use_setpoint_s": "Use the setpoint's power when the charger's readings stay frozen (seconds, 0 = off)"
             },
             "data_description": {
               "charging_evidence_from_energy": "Experimental, off by default. After a reboot some chargers report \"plugged in\" while the car is charging; when the session energy keeps rising in that state, treat it as charging. Applies to the depow_v2 and generic_v1 profiles only. Not validated on hardware yet.",
               "stop_resending_unanswered_start": "On by default for a charger that does not report DP 140, off for the others unless you tick it. Such a charger shows a charge only once the car draws current, so the start command is re-sent every cycle and the charger beeps. With this on, it stops after 90 s and the decision reason reads vehicle_not_responding. A value you set here always wins: untick it to get the old behaviour back.",
-              "estimate_power_from_setpoint": "Off by default. For AFYEEV-layout chargers that report no power while the car charges (Andalung). While charging, the power reads the current setpoint times 230 V instead of 0, and the power sensors get an `estimated` attribute. It is an upper bound, not a measurement."
+              "estimate_power_from_setpoint": "Off by default. For AFYEEV-layout chargers that report no power while the car charges (Andalung). While charging, the power reads the current setpoint times 230 V instead of 0, and the power sensors get an `estimated` attribute. It is an upper bound, not a measurement.",
+              "ev_power_sensor_entity_id": "Optional. A power sensor that measures only the charger's line (a Shelly or similar), in W or kW; not the grid meter, not the whole house. The regulation and the protection limits read it live in place of the charger's own figure, which some modules refresh only every 10 minutes. If it is unavailable, the next source is used.",
+              "stale_readings_use_setpoint_s": "Off by default, 0 turns it off. While the car charges and none of the charger's readings has moved for this many seconds (60 to 3600, 180 is a good start), the regulation takes the setpoint times the line voltage as the car's draw. It is an upper bound: a car that draws less than the setpoint makes the surplus look larger than it is. The power sensor above, when set, comes first."
             }
           },
           "current": {

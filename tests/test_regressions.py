@@ -1220,3 +1220,52 @@ def test_a_fixable_issue_has_a_fix_flow_and_no_description():
         issues = json.loads((COMPONENT / name).read_text(encoding="utf-8"))["issues"]
         for key, issue in issues.items():
             assert not ("fix_flow" in issue and "description" in issue), f"{name}: {key}"
+
+
+def _device_flow(options):
+    import types
+
+    from tuya_ev_charger.options_flow import TuyaEVChargerOptionsFlow
+
+    entry = types.SimpleNamespace(data={}, options=options, entry_id="test")
+    flow = TuyaEVChargerOptionsFlow(entry)
+    flow.async_create_entry = lambda data: {"type": "create_entry", "data": data}
+    return flow, flow._build_options_schema(entry.options, computed={})
+
+
+def test_the_charger_power_sensor_and_the_frozen_delay_are_stored_flat():
+    import asyncio
+
+    flow, schema = _device_flow({})
+    submission = _validated_submission(
+        schema,
+        overrides={
+            ("device", "ev_power_sensor_entity_id"): "sensor.shelly_charger_power",
+            ("device", "stale_readings_use_setpoint_s"): 180,
+        },
+    )
+    result = asyncio.run(flow.async_step_init(submission))
+
+    assert result["data"]["ev_power_sensor_entity_id"] == "sensor.shelly_charger_power"
+    assert result["data"]["stale_readings_use_setpoint_s"] == 180
+
+
+def test_the_charger_power_sensor_can_be_cleared():
+    import asyncio
+
+    flow, schema = _device_flow({"ev_power_sensor_entity_id": "sensor.old"})
+    submission = _validated_submission(
+        schema, omit=frozenset({("device", "ev_power_sensor_entity_id")})
+    )
+    result = asyncio.run(flow.async_step_init(submission))
+
+    assert result["data"]["ev_power_sensor_entity_id"] == ""
+
+
+def test_the_frozen_readings_estimate_is_off_in_a_new_form():
+    import asyncio
+
+    flow, schema = _device_flow({})
+    result = asyncio.run(flow.async_step_init(_validated_submission(schema)))
+
+    assert result["data"]["stale_readings_use_setpoint_s"] == 0

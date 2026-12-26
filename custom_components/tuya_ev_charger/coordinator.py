@@ -37,6 +37,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     FAULT_DIAGNOSIS_COOLDOWN_SECONDS,
+    FROZEN_READINGS_AFTER_S,
     LOCAL_KEY_REFRESH_COOLDOWN_SECONDS,
     REDISCOVERY_COOLDOWN_SECONDS,
     REDISCOVERY_SCAN_SECONDS,
@@ -60,7 +61,7 @@ from .repairs import (
 from .session_anomaly import detect_anomalies, typical_energy_kwh
 from .session_costing import SessionMeter, session_cost, split_session
 from .session_history import SessionRecord
-from .surplus_metrics import ev_power_w
+from .surplus_metrics import ev_power_w, is_charging
 from .tuya_ev_charger import TuyaEVChargerClient
 
 # A car is on the cable: the session being watched has not ended yet.
@@ -453,7 +454,27 @@ class TuyaEVChargerDataUpdateCoordinator(DataUpdateCoordinator[EVMetrics]):
             "readings_unchanged_for_s": round(self.hass.loop.time() - self._readings_changed_at)
             if self._readings_changed_at is not None
             else None,
+            # True while a charge shows no new reading for FROZEN_READINGS_AFTER_S: the
+            # module is serving a cache, and the power and current look unchanged.
+            "readings_stale": self.readings_are_stale,
         }
+
+    def readings_unchanged_for_s(self) -> float | None:
+        """Seconds since the charger's readings last moved; None before the first poll."""
+        if self._readings_changed_at is None:
+            return None
+        return self.hass.loop.time() - self._readings_changed_at
+
+    @property
+    def readings_are_stale(self) -> bool:
+        """A charge is running and its readings have not moved for a while."""
+        unchanged_s = self.readings_unchanged_for_s()
+        return (
+            unchanged_s is not None
+            and unchanged_s >= FROZEN_READINGS_AFTER_S
+            and self.data is not None
+            and is_charging(self.data)
+        )
 
     def _async_note_readings(self, metrics: EVMetrics) -> None:
         """Remember when the live readings last differed from the previous poll's."""

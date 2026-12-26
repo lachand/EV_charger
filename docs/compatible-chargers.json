@@ -92,7 +92,7 @@
       ],
       "status": "partial",
       "works": "Start/stop, current setpoint",
-      "limits": "The Wi-Fi module refreshes DP 102 only about every **10 minutes** unless the Tuya app is open (a Tuya platform log quota, confirmed with the vendor; the charger's own screen is live). Use an external meter (Shelly Pro EM, ESP32, ...) as the grid/EV power sensor",
+      "limits": "The Wi-Fi module refreshes DP 102 only about every **10 minutes** unless the Tuya app is open (a Tuya platform log quota, confirmed with the vendor; the charger's own screen is live). Put a meter on the charger's line (Shelly Pro EM, ESP32, ...) and set it as the **Charger power sensor** option: the regulation then reads it live. Without one, the option *Use the setpoint's power when the charger's readings stay frozen* estimates the draw from the setpoint (an upper bound). See *Readings that stay frozen*",
       "refs": [
         "#35"
       ]
@@ -162,7 +162,7 @@
       ],
       "status": "reported",
       "works": "Setpoint changes reach the charger; while charging, DP 102 is live (it changes every 60 s on a direct read)",
-      "limits": "At rest the module refreshes its readings rarely (the temperature moved about once an hour), so they look stale: the module serves cached values, as in #35. `UPDATEDPS` does not change that (tested). A write seems to make it report once, which `tools/capture_dps.py --write-188-every` is meant to confirm. Use an external meter for live power. The first write after hours of sleep is dropped by the waking charger, so the integration sends it a second time",
+      "limits": "At rest the module refreshes its readings rarely (the temperature moved about once an hour), so they look stale: the module serves cached values, as in #35. `UPDATEDPS` does not change that (tested). A write seems to make it report once, which `tools/capture_dps.py --write-188-every` is meant to confirm. Use the **Charger power sensor** option (a meter on the charger's line) for live power, or the frozen-readings estimate (see *Readings that stay frozen*). The first write after hours of sleep is dropped by the waking charger, so the integration sends it a second time",
       "refs": [
         "#118"
       ]

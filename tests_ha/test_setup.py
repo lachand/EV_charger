@@ -349,3 +349,32 @@ async def test_the_estimate_option_gives_setpoint_times_230_v_and_says_so(
     state = await _total_power(hass, entry)
     assert state.state == "2.3"
     assert state.attributes["estimated"] is True
+
+
+async def test_a_charge_whose_readings_do_not_move_is_reported_as_stale(
+    hass: HomeAssistant, fake_charger: type[FakeDevice]
+) -> None:
+    """The module serving a cache (#35): the charger charges, the numbers do not change."""
+    fake_charger.dps = dict(AFYEEV_CHARGING)
+    entry = _entry("afyeev_v1")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data.coordinator
+
+    assert coordinator.connection_health["readings_stale"] is False
+
+    # The same answer, ten minutes later.
+    coordinator._readings_changed_at = hass.loop.time() - 600
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert coordinator.connection_health["readings_stale"] is True
+    (health_entry,) = [
+        e
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.unique_id.endswith("_connection_health")
+    ]
+    health = hass.states.get(health_entry.entity_id)
+    assert health is not None
+    assert health.attributes["readings_stale"] is True

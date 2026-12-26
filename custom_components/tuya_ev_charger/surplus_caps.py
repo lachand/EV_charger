@@ -21,7 +21,6 @@ from .surplus_decision import cap_to_available_power, headroom_for_car_w
 from .surplus_metrics import (
     STARTUP_POWER_GRACE_S,
     commanded_power_w,
-    ev_power_w,
     is_charging,
     line_voltage,
 )
@@ -212,7 +211,7 @@ class ProtectionCaps:
         under-stated by the difference for the length of the window, during
         which the current is at worst held where it is.
         """
-        measured_w = ev_power_w(data)
+        measured_w = self._inputs.ev_power_w(data)
         measured_cap = self.cap_current(available_currents, headroom_for(measured_w), data)
         if measured_cap is None or data.current_target is None:
             return measured_cap
