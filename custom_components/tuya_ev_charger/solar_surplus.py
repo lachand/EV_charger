@@ -707,7 +707,7 @@ class SolarSurplusController:
         # the start has gone unanswered, reporting that wait would flick the
         # reason back and forth and re-fire every automation set on it. The
         # check also counts the wait as wanting a start.
-        if reason is DecisionReason.START_DELAY_PENDING and self._start_unanswered(now):
+        if reason is DecisionReason.START_DELAY_PENDING and self._start_unanswered(now, data):
             reason = DecisionReason.VEHICLE_NOT_RESPONDING
 
         if verdict.action is GateAction.FORCE_CHARGE:
@@ -755,7 +755,7 @@ class SolarSurplusController:
         ):
             return DecisionReason.FAILED_SET_STARTUP_CURRENT
 
-        if self._start_unanswered(now):
+        if self._start_unanswered(now, data):
             return DecisionReason.VEHICLE_NOT_RESPONDING
         if not await self._client.async_set_charge_enabled(True):
             return DecisionReason.FAILED_START_CHARGE
@@ -802,7 +802,7 @@ class SolarSurplusController:
         if data is not None and not is_charging(data):
             if _no_vehicle(data):
                 return DecisionReason.WAITING_FOR_VEHICLE
-            if self._start_unanswered(now):
+            if self._start_unanswered(now, data):
                 return DecisionReason.VEHICLE_NOT_RESPONDING
             if not await self._client.async_set_charge_enabled(True):
                 return DecisionReason.FORCE_CHARGE_FAILED_START
@@ -820,9 +820,18 @@ class SolarSurplusController:
             self.rearm_start_watch()
         self._timers.start_last_wanted_ts = now
 
-    def _start_unanswered(self, now: float) -> bool:
-        # Opt-in (#105): off, the start is re-sent as it always was.
-        if not self._settings.stop_resending_unanswered_start:
+    def _start_unanswered(self, now: float, data: EVMetrics | None) -> bool:
+        # Opt-in (#105), except for a charger that never reports whether it is
+        # charging (#165): it shows a charge only once the car draws current, so
+        # every cycle would write the start again, and each write beeps. A
+        # setting made by the user, either way, always wins.
+        settings = self._settings
+        silent_charger = (
+            settings.stop_resending_unanswered_start_unset
+            and data is not None
+            and data.do_charge is None
+        )
+        if not (settings.stop_resending_unanswered_start or silent_charger):
             return False
         self._note_start_wanted(now)
         if not start_unanswered(

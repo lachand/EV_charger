@@ -45,7 +45,7 @@ class _Coordinator:
         self.refreshes += 1
 
 
-def _controller(client=None, options=None):
+def _controller(client=None, options=None, *, guard_unset=False):
     from tuya_ev_charger import solar_surplus
 
     hass = types.SimpleNamespace(
@@ -55,6 +55,8 @@ def _controller(client=None, options=None):
     )
     # The unanswered-start watch (#105) is opt-in; these tests exercise it.
     options = {"stop_resending_unanswered_start": True, **(options or {})}
+    if guard_unset:
+        del options["stop_resending_unanswered_start"]
     entry = types.SimpleNamespace(options=options, title="t", entry_id="e1")
     coordinator = _Coordinator()
     controller = solar_surplus.SolarSurplusController(
@@ -1003,6 +1005,64 @@ def test_the_start_watch_is_inert_unless_the_option_is_on():
     reason = _run(
         c._async_start_charge(
             _verdict(target_current=None), _data(), 100.0 + FIXED_START_ANSWER_TIMEOUT_S * 10
+        )
+    )
+
+    assert reason != "vehicle_not_responding"
+    assert client.calls == [("enabled", True)]
+
+
+# --- #165: a charger that never reports DP 140 gets the guard without being asked -------------
+
+
+def _past_the_answer_delay():
+    from tuya_ev_charger.solar_surplus import FIXED_START_ANSWER_TIMEOUT_S
+
+    return 100.0 + FIXED_START_ANSWER_TIMEOUT_S * 10
+
+
+def _silent_data():
+    data = _data()
+    data.do_charge = None
+    return data
+
+
+def test_a_charger_without_dp_140_stops_re_sending_the_start_by_default():
+    client = _Client()
+    c = _controller(client, guard_unset=True)
+    c._timers.start_requested_since = 100.0
+
+    reason = _run(
+        c._async_start_charge(
+            _verdict(target_current=None), _silent_data(), _past_the_answer_delay()
+        )
+    )
+
+    assert reason == "vehicle_not_responding"
+    assert client.calls == []
+
+
+def test_a_charger_with_dp_140_keeps_re_sending_the_start_by_default():
+    client = _Client()
+    c = _controller(client, guard_unset=True)
+    c._timers.start_requested_since = 100.0
+
+    reason = _run(
+        c._async_start_charge(_verdict(target_current=None), _data(), _past_the_answer_delay())
+    )
+
+    assert reason != "vehicle_not_responding"
+    assert client.calls == [("enabled", True)]
+
+
+def test_an_explicit_off_keeps_the_start_re_sent_even_without_dp_140():
+    client = _Client()
+    c = _controller(client, options={"stop_resending_unanswered_start": False})
+    c._timers.start_requested_since = 100.0
+
+    reason = _run(
+        c._async_start_charge(
+            _verdict(target_current=None), _silent_data(), _past_the_answer_delay()
         )
     )
 

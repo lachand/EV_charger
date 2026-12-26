@@ -16,6 +16,14 @@ published normally** and HACS offers them without enabling beta versions.
   does, which reloads the entry once. A refused key is still reported at once when the answer comes
   in time, and by the coordinator otherwise.
 
+- **A charger that does not report DP 140 no longer beeps every few seconds with a car plugged in
+  and idle (#165).** Such a charger shows a charge only once the car draws current, so the start
+  command was written again every cycle (every ~8 s on a depow_v2 7.4 kW), and each write beeps.
+  The guard of the option *Stop re-sending the start command to a car that does not answer* (#105)
+  is now **on by default for a charger that does not report DP 140**: the start goes out for 90 s at
+  most, then the decision reason reads `vehicle_not_responding`. A value you have saved always wins
+  (untick the option to get the old behaviour back); chargers that report DP 140 are unchanged.
+
 ## 2.29.1-beta3
 
 Pre-release: HACS offers it only with beta versions enabled. No entity is added, removed or
