@@ -7,7 +7,12 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
-## Unreleased
+## 2.29.1-beta4
+
+Pre-release: HACS offers it only with beta versions enabled. No entity is added, removed or
+renamed. **One default changes:** on a charger that does not report DP 140 the start command is
+no longer re-sent after 90 s without a charge (#165); see *Upgrading from 2.29.0* in the README.
+Two opt-in options are new, and are off until you set them.
 
 - **A charger that is off no longer delays Home Assistant's startup (#163).** The setup waited for
   the charger's first answer, and a charger that is off costs a failed read, a network scan and a
@@ -15,7 +20,6 @@ published normally** and HACS offers them without enabling beta versions.
   unavailable while the recovery finishes behind it. A host or key found meanwhile is saved when it
   does, which reloads the entry once. A refused key is still reported at once when the answer comes
   in time, and by the coordinator otherwise.
-
 - **A charger that does not report DP 140 no longer beeps every few seconds with a car plugged in
   and idle (#165).** Such a charger shows a charge only once the car draws current, so the start
   command was written again every cycle (every ~8 s on a depow_v2 7.4 kW), and each write beeps.
