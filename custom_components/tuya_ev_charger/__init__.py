@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable
@@ -84,6 +85,9 @@ from .vehicles import VehicleEnergyTracker, configured_vehicles
 from .wake import async_wake_charger
 
 LOGGER = logging.getLogger(__name__)
+
+# How long the setup waits for the charger's first answer before it goes on without it (#163).
+FIRST_READ_BUDGET_S = 5.0
 
 SERVICE_DATA_ENTRY_ID = "entry_id"
 SERVICE_DATA_DURATION_MINUTES = "duration_minutes"
@@ -292,21 +296,37 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # powered back up (#143). The entry loads with every entity unavailable instead,
     # and the coordinator asks again on its own, every 30 to 120 s. Only a refused key
     # is passed on, because that one needs the user.
-    await coordinator.async_refresh()
-    if isinstance(coordinator.last_exception, ConfigEntryAuthFailed):
-        raise coordinator.last_exception
-    if not coordinator.last_update_success:
-        LOGGER.warning(
-            "The charger of %s does not answer at %s: its entities are unavailable "
-            "until it does, and it is asked again every %s s.",
+    #
+    # Nor does it hold Home Assistant's startup for the whole recovery: a charger that
+    # is off costs a failed read, a network scan and a second read, 18 s in all (#163).
+    # The setup waits FIRST_READ_BUDGET_S for the answer, which an answering charger
+    # gives in about a second, then goes on while the refresh finishes behind it.
+    refresh = entry.async_create_background_task(
+        hass, coordinator.async_refresh(), name=f"{DOMAIN}_first_refresh"
+    )
+    done, _pending = await asyncio.wait({refresh}, timeout=FIRST_READ_BUDGET_S)
+    if done:
+        refresh.result()
+        if isinstance(coordinator.last_exception, ConfigEntryAuthFailed):
+            raise coordinator.last_exception
+        if not coordinator.last_update_success:
+            _warn_charger_silent(entry, client, coordinator)
+    else:
+        LOGGER.debug(
+            "The charger of %s has not answered after %s s: the setup goes on without it.",
             entry.title,
-            client.host,
-            int(coordinator.update_interval.total_seconds()) if coordinator.update_interval else 0,
+            FIRST_READ_BUDGET_S,
         )
 
     # Persist any relocated IP and learn the MAC (used by DHCP auto-discovery).
     # Done before the update listener is registered so it does not trigger a reload.
     await _async_reconcile_network_info(hass, entry, coordinator)
+    if not done:
+        entry.async_create_background_task(
+            hass,
+            _async_finish_first_read(hass, entry, client, coordinator, refresh),
+            name=f"{DOMAIN}_first_refresh_follow_up",
+        )
 
     runtime_data = TuyaEVChargerRuntimeData(
         client=client,
@@ -368,6 +388,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
     LOGGER.debug("Tuya EV charger integration initialized: %s", entry.title)
     return True
+
+
+def _warn_charger_silent(
+    entry: ConfigEntry,
+    client: TuyaEVChargerClient,
+    coordinator: TuyaEVChargerDataUpdateCoordinator,
+) -> None:
+    LOGGER.warning(
+        "The charger of %s does not answer at %s: its entities are unavailable "
+        "until it does, and it is asked again every %s s.",
+        entry.title,
+        client.host,
+        int(coordinator.update_interval.total_seconds()) if coordinator.update_interval else 0,
+    )
+
+
+async def _async_finish_first_read(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    client: TuyaEVChargerClient,
+    coordinator: TuyaEVChargerDataUpdateCoordinator,
+    refresh: asyncio.Future[None],
+) -> None:
+    """What the setup does with the first answer when it did not wait for it.
+
+    A refused key needs no handling here: the coordinator starts the reauthentication
+    itself when it is not told to raise. A host, key or MAC learned meanwhile is saved,
+    which reloads the entry once, on the address it already talks to.
+    """
+    await refresh
+    if isinstance(coordinator.last_exception, ConfigEntryAuthFailed):
+        return
+    if not coordinator.last_update_success:
+        _warn_charger_silent(entry, client, coordinator)
+    await _async_reconcile_network_info(hass, entry, coordinator)
 
 
 def _async_tidy_on_first_read(

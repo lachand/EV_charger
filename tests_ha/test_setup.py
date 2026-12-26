@@ -237,6 +237,46 @@ async def test_a_charger_set_up_while_off_ends_up_with_the_entities_it_would_hav
     assert _disabled_by_integration(hass, late) == expected
 
 
+async def test_a_charger_slow_to_answer_does_not_hold_the_entry_setup(
+    hass: HomeAssistant, fake_charger: type[FakeDevice], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#163: a charger that is off costs a long recovery at startup. The entry loads within the
+    budget and takes the answer, and tidies its entities, whenever it comes."""
+    import threading
+
+    import custom_components.tuya_ev_charger as integration
+
+    _switch_on(fake_charger, QCCDZ_IDLE)
+    online = _entry("qccdz_v1", device_id="bf0000000000000001")
+    online.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(online.entry_id)
+    await hass.async_block_till_done()
+    expected = _disabled_by_integration(hass, online)
+    assert expected
+
+    release = threading.Event()
+
+    def _slow(self: FakeDevice) -> dict[str, Any]:
+        release.wait(10)
+        return {"dps": dict(QCCDZ_IDLE)}
+
+    fake_charger.status = _slow  # type: ignore[method-assign]
+    monkeypatch.setattr(integration, "FIRST_READ_BUDGET_S", 0.2)
+    slow = _entry("qccdz_v1", device_id="bf0000000000000002")
+    slow.add_to_hass(hass)
+
+    try:
+        assert await hass.config_entries.async_setup(slow.entry_id)
+        assert slow.state is ConfigEntryState.LOADED
+        assert slow.runtime_data.coordinator.data is None  # still waiting for the charger
+    finally:
+        release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert slow.runtime_data.coordinator.data is not None
+    assert _disabled_by_integration(hass, slow) == expected
+
+
 async def test_reconnect_polls_a_charger_that_was_off_at_startup_without_waiting(
     hass: HomeAssistant, fake_charger: type[FakeDevice]
 ) -> None:

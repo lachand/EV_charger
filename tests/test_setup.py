@@ -47,9 +47,15 @@ def _entry(*, data=None, options=None, version=1):
     entry.add_update_listener = lambda listener: ("listener", listener)
     entry.async_on_unload = lambda cb: entry.unloads.append(cb)
     entry.background_tasks = []
-    entry.async_create_background_task = lambda hass, coro, name: entry.background_tasks.append(
-        coro
-    )
+
+    def _background(hass, coro, name):
+        # The first refresh is awaited by the setup, so it has to really run.
+        if name.endswith("_first_refresh"):
+            return asyncio.ensure_future(coro)
+        entry.background_tasks.append(coro)
+        return None
+
+    entry.async_create_background_task = _background
     return entry
 
 
@@ -225,7 +231,9 @@ def test_a_malformed_mac_is_ignored():
 # --- async_setup_entry ----------------------------------------------------------
 
 
-def _patch_setup(monkeypatch, *, connect_error=None, rec=None, answers=True, auth_error=None):
+def _patch_setup(
+    monkeypatch, *, connect_error=None, rec=None, answers=True, auth_error=None, gate=None
+):
     """Replace every collaborator `async_setup_entry` builds with a recorder."""
     import tuya_ev_charger as pkg
 
@@ -261,6 +269,9 @@ def _patch_setup(monkeypatch, *, connect_error=None, rec=None, answers=True, aut
 
         async def async_refresh(self):
             rec.note("first_refresh")
+            if gate is not None:
+                await gate.wait()
+                rec.note("first_refresh_done")
 
         def async_add_listener(self, update_callback, context=None):
             self.listeners.append(update_callback)
@@ -384,6 +395,97 @@ def test_a_charger_that_does_not_answer_still_loads_and_keeps_asking(monkeypatch
     assert hass.forwarded == [(entry, tuple(pkg.PLATFORMS))]
     assert "does not answer at 192.168.1.10" in caplog.text
     assert "controller_start" in rec.events
+
+
+def test_a_charger_slow_to_answer_does_not_hold_the_setup(monkeypatch, caplog):
+    """#163: a charger that is off costs 18 s of recovery; the setup must not wait for it."""
+    import tuya_ev_charger as pkg
+
+    async def main():
+        gate = asyncio.Event()
+        rec = _patch_setup(monkeypatch, answers=False, gate=gate)
+        monkeypatch.setattr(pkg, "FIRST_READ_BUDGET_S", 0.05)
+        hass, entry = _Hass(), _entry()
+
+        with caplog.at_level("WARNING"):
+            # The gate is never opened here: waiting for the refresh would hang.
+            assert await asyncio.wait_for(pkg.async_setup_entry(hass, entry), 2) is True
+
+        assert "first_refresh_done" not in rec.events  # still recovering
+        assert "controller_start" in rec.events
+        assert hass.forwarded == [(entry, tuple(pkg.PLATFORMS))]
+        assert "does not answer" not in caplog.text  # no verdict yet
+        (follow_up,) = entry.background_tasks
+        gate.set()
+        await follow_up
+
+    asyncio.run(main())
+
+
+def test_the_follow_up_reports_a_charger_that_stayed_silent_and_saves_what_was_learned(
+    monkeypatch, caplog
+):
+    import tuya_ev_charger as pkg
+
+    async def main():
+        gate = asyncio.Event()
+        rec = _patch_setup(monkeypatch, answers=False, gate=gate)
+        monkeypatch.setattr(pkg, "FIRST_READ_BUDGET_S", 0.05)
+        hass, entry = _Hass(), _entry()
+        await pkg.async_setup_entry(hass, entry)
+        (follow_up,) = entry.background_tasks
+
+        rec.coordinator.client.host = "192.168.1.77"  # relocated while recovering
+        gate.set()
+        with caplog.at_level("WARNING"):
+            await follow_up
+        return hass, caplog.text
+
+    hass, text = asyncio.run(main())
+
+    assert "does not answer at 192.168.1.77" in text
+    assert hass.updated and hass.updated[-1]["host"] == "192.168.1.77"
+
+
+def test_the_follow_up_stays_quiet_when_the_charger_answered_late(monkeypatch, caplog):
+    import tuya_ev_charger as pkg
+
+    async def main():
+        gate = asyncio.Event()
+        rec = _patch_setup(monkeypatch, answers=False, gate=gate)
+        monkeypatch.setattr(pkg, "FIRST_READ_BUDGET_S", 0.05)
+        hass, entry = _Hass(), _entry()
+        await pkg.async_setup_entry(hass, entry)
+        (follow_up,) = entry.background_tasks
+
+        rec.coordinator.last_update_success = True  # the recovery found it
+        gate.set()
+        with caplog.at_level("WARNING"):
+            await follow_up
+
+    asyncio.run(main())
+
+    assert "does not answer" not in caplog.text
+
+
+def test_a_refused_key_found_while_the_setup_went_on_is_left_to_the_coordinator(monkeypatch):
+    """The coordinator starts the reauthentication itself; the follow-up must not raise."""
+    import tuya_ev_charger as pkg
+    from homeassistant.exceptions import ConfigEntryAuthFailed
+
+    async def main():
+        gate = asyncio.Event()
+        rec = _patch_setup(monkeypatch, answers=False, gate=gate)
+        monkeypatch.setattr(pkg, "FIRST_READ_BUDGET_S", 0.05)
+        hass, entry = _Hass(), _entry()
+        assert await pkg.async_setup_entry(hass, entry) is True
+        (follow_up,) = entry.background_tasks
+
+        rec.coordinator.last_exception = ConfigEntryAuthFailed("key")
+        gate.set()
+        await follow_up
+
+    asyncio.run(main())
 
 
 def test_a_refused_key_still_stops_the_setup_so_the_user_is_asked(monkeypatch):
