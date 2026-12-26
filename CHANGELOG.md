@@ -42,6 +42,9 @@ in the README under *Readings that stay frozen*.
   when both are set.
 - **`readings_stale` on the connection health sensor** (and in the diagnostics): `true` while a
   charge is running and the readings have not moved for 3 minutes, whatever the options say.
+- **README: every opt-in option in one place.** A new section *Opt-in options at a glance* lists the
+  switches, with what each changes and what to know before turning it on, and the features that
+  start when you set a sensor or a number.
 
 ## 2.29.1-beta3
 

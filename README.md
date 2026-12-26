@@ -851,6 +851,46 @@ charging, instead of holding the last value.
 
 ---
 
+## Opt-in options at a glance
+
+Everything below is **off or empty until you set it**: installing or updating changes none of
+these behaviours by itself. The one exception is flagged in the first row. Each row links to the
+section that explains it; read the last column before you switch one on.
+
+### Switches
+
+| Option (`key`) | What it changes | Before you turn it on |
+|---|---|---|
+| *Stop re-sending the start command to a car that does not answer* (`stop_resending_unanswered_start`) | After 90 s without a charge, the start is no longer re-sent; the decision reason reads `vehicle_not_responding` | **On by default, on a charger that does not report DP 140** (#165), off elsewhere; a value you saved always wins. See [The car does not resume after a pause](#the-car-does-not-resume-after-a-pause) |
+| *Believe the energy counter over a charger that says it is not charging* (`charging_evidence_from_energy`) | A charger reporting "plugged in" is treated as charging while its session energy keeps rising (seen after a reboot) | `depow_v2` and `generic_v1` only. A charge that ends in the same state can read as charging for up to 10 minutes. Needs a reload |
+| *Estimate the power from the current setpoint when the charger reports none* (`estimate_power_from_setpoint`) | Shows setpoint x voltage while charging instead of 0 W | `afyeev_v1` chargers that report no power (the Andalung). An **upper bound**, flagged `estimated` on the power sensors |
+| *Use the setpoint's power when the charger's readings stay frozen* (`stale_readings_use_setpoint_s`, seconds, `0` = off) | The surplus regulation takes setpoint x line voltage as the car's draw once a charge shows no new reading for that long | An **upper bound**: it can make the surplus look larger than it is, so some of the charge comes from the grid. The protection caps never use it. [Readings that stay frozen](#readings-that-stay-frozen) |
+| *Regulate on the protection limits alone* (`cap_only_regulation`) | With surplus mode off, climbs back to the highest current the load-balancing and inverter caps allow | The current follows your caps, so they must be right. [Regulating on the limits alone](#regulating-on-the-limits-alone) |
+| *Start charging at the highest available current* (`cap_only_start_at_max_current`) | A charge starts at the highest current the caps allow instead of climbing from the minimum | A first burst at full current: check your circuit rating (`max_charge_current_a`) first |
+| *Keep charging at the minimum current when the surplus is too small* (`surplus_stay_at_min_current`) | A charge carries on at the minimum current instead of stopping | **Imports the difference from the grid.** Set the stop threshold to what you accept to import. [Surplus mode](#surplus-mode) |
+| *Also charge from the grid during off-peak hours* (`surplus_charge_in_off_peak`) | In surplus mode, an off-peak window also drives a grid charge | It charges from the grid by design. [Off-peak hours](#off-peak-hours-and-departure-time) |
+| *Hold the charging current from the battery* (`surplus_hold_from_battery`) | While the battery is above its low threshold, a running charge is held at the highest current the caps allow | Needs the battery SOC sensor; **draws on the house battery** (bounded by its discharge budget when a net-discharge sensor is set) |
+| *Split session energy between grid, solar and house battery* (`self_consumption_split`) | Session cost prices only the grid share at the tariff | Needs the grid (and battery) sensor. [Session history and cost](#session-history-and-cost) |
+| *Enable solar surplus mode* (`surplus_mode_enabled`) | The surplus regulation itself | Needs the grid power sensor. [Surplus mode](#surplus-mode) |
+
+### Features that start when you set a sensor or a number
+
+| Option (`key`) | What it starts | Section |
+|---|---|---|
+| *Charger power sensor* (`ev_power_sensor_entity_id`) | Reads the charger's power live from a meter on its line, for modules that serve a 10-minute-old cache | [Readings that stay frozen](#readings-that-stay-frozen) |
+| *Maximum house power for load balancing* (`max_house_power_w`, `0` = off) | The load-balancing cap | [Load balancing](#load-balancing) |
+| *Maximum measured-load power* (`max_inverter_power_w`, `0` = off) with the *total-load sensor* | The inverter output cap | [Inverter output limit](#inverter-output-limit) |
+| *Entities announcing a large load* (`load_reservations`) | The current is lowered before the meter shows a hob or an oven | [Reacting before the meter moves](#reacting-before-the-meter-moves) |
+| *External charge-allowed sensor* | Blocks charging entirely while the sensor says no | [Blocking charging on an external condition](#blocking-charging-on-an-external-condition) |
+| *Off-peak windows* or *off-peak sensor*, *critical peak sensor* | Waits for off-peak hours; the critical peak removes the departure override | [Off-peak hours and departure time](#off-peak-hours-and-departure-time) |
+| *Departure time* and *energy needed by departure* | A deadline that overrides the off-peak wait | [Off-peak hours and departure time](#off-peak-hours-and-departure-time) |
+| *Prices* (`off_peak_price`, `peak_price`) or *price sensor* | Cost of each session | [Session history and cost](#session-history-and-cost) |
+| *Potential curtailed power sensor* | The `zero_injection` regulation | [Surplus mode](#surplus-mode) |
+| *Battery SOC sensor*, *net discharge sensor*, *1 h solar forecast sensor* | The battery gate, the discharge guard and the forecast anti-drop guard | [Surplus mode](#surplus-mode) |
+| *Vehicles* (`vehicles`) | Per-car energy tracking | [Per-vehicle energy tracking](#per-vehicle-energy-tracking) |
+
+---
+
 ## Options
 
 | Option | Purpose |
