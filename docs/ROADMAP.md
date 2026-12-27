@@ -149,7 +149,15 @@ Reading this file alone should be enough to resume without re-auditing the repo.
   as PR #104 (`d9dd7cc`) and **tested negative on hardware (2026-11-19,
   @herve-elter)**: the module does not push DP reports to a local persistent
   subscriber, the Tuya app's live effect is cloud-side. PR closed unmerged;
-  the branch is kept referenced in #35 only.
+  the branch is kept referenced in #35 only. **Still open (2026-12-28): writing DP 188.**
+  UPDATEDPS and the persistent connection are ruled out, a write to DP 188 is not. On #118 one
+  write was followed 30 s later by a DP 102 change (one sample), and the `--write-188-every`
+  run logged only two reads and two writes in 2 h 40, which looks like the capture tool stopping
+  rather than a result; the `--write-150-same-every` run was never reported. The Tuya Thing Model
+  describes DP 188 (`x_heartbeat`) as a heartbeat from the host, so a *repeated* write every
+  15-20 s is the untested case. DP 189 (`dp_num`) is no freshness indicator: it moves while
+  DP 102 stays frozen. Next: find why the capture stops, then run the repeated write on an idle
+  charger. The Thing Model request is now in the README and the device report template.
 - **Roadmap correction (2026-09-14):** chasing "next concrete action: B3" found
   it already shipped — **B2 and B3 were both done in 2.15.0** (`eb14c62`,
   "the surplus decision explains itself, and can be asked in advance"; the

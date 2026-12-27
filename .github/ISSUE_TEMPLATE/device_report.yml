@@ -85,6 +85,23 @@ body:
     validations:
       required: true
 
+  - type: textarea
+    id: thing_model
+    attributes:
+      label: Tuya Thing Model (optional, very useful)
+      description: |
+        The official list of data points for your charger: code, type, range, enum values.
+        On https://iot.tuya.com, **Cloud → API Explorer → Device Management → Query Things
+        Data Model**, with your charger's device ID, then paste the JSON from the response.
+        It holds no secret, but please do not post the device ID.
+
+        It says what each DP means, which a DP dump cannot, and shows DPs the module
+        never reports locally. Worth doing when a value is missing, wrongly scaled, or the
+        charger is not supported.
+      render: json
+    validations:
+      required: false
+
   - type: checkboxes
     id: checks
     attributes:
