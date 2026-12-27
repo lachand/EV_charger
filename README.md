@@ -1465,6 +1465,16 @@ with your app account linked:
 3. Paste the charger's device ID (Cloud → Devices, or the device page in Home Assistant) and
    run it. Copy the JSON from the response.
 
+**If the integration holds your Tuya cloud credentials** (you set the charger up with *Fetch
+credentials from Tuya Cloud*, or filled the optional fields of the reconfigure form), you have
+nothing to do: the **diagnostics download** and the
+[`profile_assistant`](#profile_assistant) report fetch the model themselves and add a
+`thing_model` section. It lists every data point, and compares it with what your charger
+reports: the DPs the charger sends that the model does not describe, the DPs the model describes
+that the charger never reports, and any value outside the model's own range. The request is
+read-only, the diagnostics do not wait for it more than 30 s, and a failure (expired trial
+project, API service not subscribed) is written in the section instead of breaking the download.
+
 The model describes the product on Tuya's side, not what your firmware really sends locally:
 compare it with a dump taken while charging, and note where they differ. It holds no key or
 password, but **do not post your device ID** (it appears in the request, not in the response).

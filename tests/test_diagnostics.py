@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import pathlib
 import types
 from dataclasses import dataclass
 
@@ -78,6 +79,28 @@ def _hass(states=None):
     return hass
 
 
+_FIXTURES = pathlib.Path(__file__).parent / "fixtures"
+
+
+def _model_payload():
+    return json.loads((_FIXTURES / "thing_model_000003s9mj.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(autouse=True)
+def _cloud(monkeypatch):
+    """The dump asks the Tuya Cloud for the Thing Model: never reach the network in a test."""
+    from tuya_ev_charger import cloud
+
+    calls = []
+
+    def fake(region, api_key, api_secret, device_id):
+        calls.append((region, device_id))
+        return _model_payload()
+
+    monkeypatch.setattr(cloud, "_sync_fetch_thing_model", fake)
+    return calls
+
+
 @pytest.fixture(autouse=True)
 def _real_redaction(monkeypatch):
     from tuya_ev_charger import diagnostics
@@ -135,7 +158,7 @@ def test_the_manifest_is_read_off_the_event_loop():
 
     _dump(_entry(), hass)
 
-    assert hass.executor_jobs == ["_integration_version"]
+    assert hass.executor_jobs == ["_integration_version", "fake"]
 
 
 def test_an_entry_that_failed_to_load_still_produces_a_dump():
@@ -193,3 +216,38 @@ def test_the_dump_carries_what_the_profile_assistant_makes_of_the_read():
 
 def test_there_is_no_assistant_report_without_a_raw_read():
     assert _dump(_entry(runtime=False))["profile_assistant"] is None
+
+
+def test_the_dump_carries_the_thing_model_and_what_a_read_leaves_out():
+    dump = _dump(_entry())
+
+    model = dump["thing_model"]
+    assert model["model_id"] == "000003s9mj"
+    codes = {p["dp"]: p["code"] for p in model["properties"]}
+    assert codes[188] == "x_heartbeat" and codes[190] == "x_plug_charge"
+    comparison = model["comparison"]
+    assert "109" not in comparison["in_model_not_reported"]
+    assert {"dp": 188, "code": "x_heartbeat", "access": "rw"} in comparison["in_model_not_reported"]
+    assert comparison["reported_not_in_model"] == ["ip"]
+
+
+def test_without_cloud_credentials_the_dump_has_no_thing_model():
+    entry = _entry()
+    for key in ("cloud_api_key", "cloud_api_secret"):
+        del entry.data[key]
+
+    assert _dump(entry)["thing_model"] is None
+
+
+def test_a_cloud_failure_never_fails_the_dump_and_never_leaks_the_device_id(monkeypatch):
+    from tuya_ev_charger import cloud
+
+    def refuse(region, api_key, api_secret, device_id):
+        raise cloud.TuyaCloudError(f"refused for {device_id}: permission deny")
+
+    monkeypatch.setattr(cloud, "_sync_fetch_thing_model", refuse)
+
+    dump = _dump(_entry())
+
+    assert "permission deny" in dump["thing_model"]["error"]
+    assert "bf123secret" not in json.dumps(dump)

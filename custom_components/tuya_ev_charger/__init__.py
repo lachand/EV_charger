@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.typing import ConfigType
 
 from . import controller_state
+from .cloud import async_thing_model_report, has_cloud_credentials
 from .const import (
     ADVANCED_ENTITY_KEYS,
     CHARGER_PROFILES,
@@ -625,6 +626,12 @@ def _register_services(hass: HomeAssistant) -> None:
         apply_suggestion = bool(call.data.get(SERVICE_DATA_APPLY, False))
 
         report = await controller.async_profile_assistant_report()
+        if has_cloud_credentials(entry):
+            thing_model = await async_thing_model_report(
+                hass, entry, await entry.runtime_data.client.async_get_raw_dps()
+            )
+            if thing_model is not None:
+                report["thing_model"] = thing_model
         suggested = str(report.get("suggested_profile", "")).lower()
         applied_profile: str | None = None
         if apply_suggestion and suggested in CHARGER_PROFILES:
