@@ -7,6 +7,23 @@ The 2.x line was published as pre-releases while it stabilised, which meant HACS
 installed 1.0.4 on the stable channel. **From 2.11.1 onward, releases are
 published normally** and HACS offers them without enabling beta versions.
 
+## 2.29.1-beta5
+
+Pre-release: HACS offers it only with beta versions enabled. No entity, option or default changes.
+
+- **The diagnostics and the profile assistant carry the charger's Tuya Thing Model (#170).** With
+  Tuya cloud credentials stored (set up with *Fetch credentials from Tuya Cloud*, or filled in the
+  reconfigure form), the diagnostics download and the `profile_assistant` report get a
+  `thing_model` section: every data point with its code, type, range and access, and a comparison
+  with what the charger reports (DPs it sends that the model does not describe, DPs the model
+  describes that it never sends, values outside the model's range). A device report no longer needs
+  the model copied by hand from the Tuya API Explorer. Read-only, 30 s at most, and a failure is
+  written in the section instead of breaking the download. Checked against the live API on a depow
+  charger.
+- **Documentation:** how to get the model by hand (README, optional field in the device report
+  form), and what a test of writing DP 188 on an idle charger showed: one fresh DP 102 right after
+  the charger wakes, nothing that keeps the readings live (ROADMAP).
+
 ## 2.29.1-beta4
 
 Pre-release: HACS offers it only with beta versions enabled. No entity is added, removed or
