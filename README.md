@@ -1054,7 +1054,8 @@ Dumps what the charger actually reports, suggests a DP profile and, for a layout
 no built-in profile fits, says what it could propose. Set `apply: true` to apply
 the suggestion. The report is posted as a persistent notification and fired on the
 event bus as `tuya_ev_charger_profile_assistant` — **attach it when opening an
-issue about an unsupported model.**
+issue about an unsupported model**, together with the charger's
+[Thing Model](#the-chargers-official-data-point-list-tuya-thing-model) when you can.
 
 The `proposed_mapping` part of the report is one of three things:
 
@@ -1446,6 +1447,28 @@ with a DP dump taken **while charging**, made with
 [`tools/capture_dps.py`](tools/capture_dps.py) (the local key is never printed or
 written). The tables above are updated from those reports; they are rendered from
 [`docs/compatible-chargers.json`](docs/compatible-chargers.json) by `tools/compat_table.py`.
+
+### The charger's official data point list (Tuya Thing Model)
+
+A DP dump gives values; it does not say what a DP *means*. Tuya publishes that for every
+product as its **Thing Model**: the code, type, range, enum values and read/write access of
+each data point, including the vendor-specific ones. For a charger that is unsupported or only
+partly supported (a value missing, a wrong scale, a status that is not recognised), **attach it
+to the device report**: it is often what turns a guess into a profile (it did for the
+`qccdz_v1` profile, #46).
+
+You need the Tuya IoT cloud project from [step 2 of the setup](#2-fetch-credentials-from-tuya-cloud-no-manual-copying)
+with your app account linked:
+
+1. On <https://iot.tuya.com>, open **Cloud → API Explorer**.
+2. Under **Device Management**, pick **Query Things Data Model**.
+3. Paste the charger's device ID (Cloud → Devices, or the device page in Home Assistant) and
+   run it. Copy the JSON from the response.
+
+The model describes the product on Tuya's side, not what your firmware really sends locally:
+compare it with a dump taken while charging, and note where they differ. It holds no key or
+password, but **do not post your device ID** (it appears in the request, not in the response).
+The model of a product is the same for every unit, so it is also safe to share.
 
 ## HACS compatibility
 
