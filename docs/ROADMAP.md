@@ -149,15 +149,20 @@ Reading this file alone should be enough to resume without re-auditing the repo.
   as PR #104 (`d9dd7cc`) and **tested negative on hardware (2026-11-19,
   @herve-elter)**: the module does not push DP reports to a local persistent
   subscriber, the Tuya app's live effect is cloud-side. PR closed unmerged;
-  the branch is kept referenced in #35 only. **Still open (2026-12-28): writing DP 188.**
-  UPDATEDPS and the persistent connection are ruled out, a write to DP 188 is not. On #118 one
-  write was followed 30 s later by a DP 102 change (one sample), and the `--write-188-every`
-  run logged only two reads and two writes in 2 h 40, which looks like the capture tool stopping
-  rather than a result; the `--write-150-same-every` run was never reported. The Tuya Thing Model
-  describes DP 188 (`x_heartbeat`) as a heartbeat from the host, so a *repeated* write every
-  15-20 s is the untested case. DP 189 (`dp_num`) is no freshness indicator: it moves while
-  DP 102 stays frozen. Next: find why the capture stops, then run the repeated write on an idle
-  charger. The Thing Model request is now in the README and the device report template.
+  the branch is kept referenced in #35 only. **Tested again (2026-12-28), idle charger, firmware 1.9.7, car absent, integration disabled,
+`tools/capture_dps.py` from the Home Assistant box.** Baseline, 8 min: DP 102 never moves (the
+integration had seen 43 min without a change). Writing DP 188 every 20 s for 25 min: DP 102 changed
+9 times, 8 of them in the first 5 minutes after the first write woke the charger (`SLEEP` to `IDLE`),
+then once in the next 20 minutes. Writing DP 150 back with its own value every 20 s for 14 min: no
+change in DP 102. A *single* write from `SLEEP`: DP 188 gave a changed DP 102 12 s later, DP 150 woke
+the charger (DP 109 changed) with no change in DP 102 for the next 5 minutes. After each write the
+charger falls back to `SLEEP` about 5 minutes later and serves its cache again. `updatedps` of
+150-160 and 180-190 returns nothing new: DP 153, 154, 190 do not exist on this firmware.
+Reading: a DP 188 write makes the module give **one fresh DP 102 right after it wakes**, it does not
+keep the readings live, and it was only tried at rest (the readings that matter are the ones during
+a charge, #35). Not worth an option on this evidence. DP 189 (`dp_num`) is no freshness indicator:
+it moves while DP 102 stays frozen. The Thing Model request is now in the README and the device
+report template.
 - **Roadmap correction (2026-09-14):** chasing "next concrete action: B3" found
   it already shipped — **B2 and B3 were both done in 2.15.0** (`eb14c62`,
   "the surplus decision explains itself, and can be asked in advance"; the
