@@ -11,6 +11,7 @@ from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 
 from . import TuyaEVChargerRuntimeData
+from .cloud import async_thing_model_report
 from .const import (
     CONF_CLOUD_API_KEY,
     CONF_CLOUD_API_SECRET,
@@ -122,6 +123,9 @@ async def async_get_config_entry_diagnostics(
         # What the profile assistant makes of that read: the profile that fits and
         # a proposed mapping for an unfamiliar layout.
         "profile_assistant": build_report(raw_dps) if raw_dps else None,
+        # The product's published data points, when cloud credentials are configured:
+        # what each DP means, which a raw read cannot say.
+        "thing_model": await async_thing_model_report(hass, entry, raw_dps),
         "configured_surplus_sensors": sensors,
     }
     return async_redact_data(payload, TO_REDACT)
